@@ -1,17 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/appearance_store.dart';
+import '../data/local_appearance_repository.dart';
+import '../data/preset_repository.dart';
 import '../data/timer_repository.dart';
 import '../domain/timer_math.dart';
 import '../state/timer_controller.dart';
 import 'widgets/adjustment_controls.dart';
 import 'widgets/balance_display.dart';
 import 'widgets/multiplier_controls.dart';
+import 'widgets/presets_sheet.dart';
 import 'widgets/settings_sheet.dart';
 
 class TimerScreen extends StatefulWidget {
-  const TimerScreen({super.key, required this.controller});
+  const TimerScreen({
+    super.key,
+    required this.controller,
+    required this.appearanceRepository,
+    required this.presetRepository,
+    required this.onThemeChanged,
+  });
 
   final TimerController controller;
+  final LocalAppearanceRepository appearanceRepository;
+  final PresetRepository presetRepository;
+  final void Function(AppThemeMode mode) onThemeChanged;
 
   @override
   State<TimerScreen> createState() => _TimerScreenState();
@@ -61,8 +74,10 @@ class _TimerScreenState extends State<TimerScreen>
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+              backgroundColor:
+                  Theme.of(context).colorScheme.error, // ignore: avoid_red_async_for_ui
+              foregroundColor:
+                  Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Reset'),
@@ -74,7 +89,7 @@ class _TimerScreenState extends State<TimerScreen>
   }
 
   Future<void> _openSettings(TimerController controller) async {
-    if (controller.view == null) return;
+    final currentMode = widget.appearanceRepository.themeMode;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -85,8 +100,24 @@ class _TimerScreenState extends State<TimerScreen>
           permissionState: controller.permissionState,
           onAlertOptionsChanged: controller.setAlertOptions,
           onOpenNotificationSettings: controller.openNotificationSettings,
-          onRequestPermission: controller.requestNotificationPermissionViaUI,
+          onRequestPermission:
+              controller.requestNotificationPermissionViaUI,
+          currentThemeMode: currentMode,
+          onThemeChanged: widget.onThemeChanged,
         ),
+      ),
+    );
+  }
+
+  Future<void> _openPresets(TimerController controller) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => PresetsSheet(
+        repository: widget.presetRepository,
+        onApplyPreset: (preset) async {
+          await controller.applyPreset(preset);
+        },
       ),
     );
   }
@@ -97,9 +128,9 @@ class _TimerScreenState extends State<TimerScreen>
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
-        final controller = widget.controller;
-        final view = controller.view;
-        if (view == null || !controller.initialized) {
+        final controllerArg = widget.controller;
+        final view = controllerArg.view;
+        if (view == null || !controllerArg.initialized) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
@@ -107,16 +138,22 @@ class _TimerScreenState extends State<TimerScreen>
 
         final isRunning = view.isRunning;
         final denied =
-            controller.permissionState == NotificationPermissionState.denied;
+            controllerArg.permissionState == NotificationPermissionState.denied;
+        final presets = widget.presetRepository.customPresets;
 
         return Scaffold(
           appBar: AppBar(
             title: const Text('Clockout Timer'),
             actions: <Widget>[
               IconButton(
-                onPressed: () => _openSettings(controller),
-                tooltip: 'Alerts & notifications',
-                icon: const Icon(Icons.notifications_outlined),
+                onPressed: () => _openPresets(controllerArg),
+                tooltip: 'Presets',
+                icon: const Icon(Icons.bookmarks_outlined),
+              ),
+              IconButton(
+                onPressed: () => _openSettings(controllerArg),
+                tooltip: 'Alerts & appearance',
+                icon: const Icon(Icons.settings_outlined),
               ),
             ],
           ),
@@ -140,7 +177,7 @@ class _TimerScreenState extends State<TimerScreen>
                           constraints: const BoxConstraints(minHeight: 56),
                           child: FilledButton.icon(
                             key: const ValueKey<String>('start-pause-button'),
-                            onPressed: controller.toggleStartPause,
+                            onPressed: controllerArg.toggleStartPause,
                             icon: Icon(isRunning
                                 ? Icons.pause_rounded
                                 : Icons.play_arrow_rounded),
@@ -153,7 +190,7 @@ class _TimerScreenState extends State<TimerScreen>
                         constraints: const BoxConstraints(minHeight: 56),
                         child: OutlinedButton.icon(
                           key: const ValueKey<String>('reset-button'),
-                          onPressed: () => _confirmReset(controller),
+                          onPressed: () => _confirmReset(controllerArg),
                           icon: const Icon(Icons.restart_alt_rounded),
                           label: const Text('Reset'),
                         ),
@@ -182,7 +219,8 @@ class _TimerScreenState extends State<TimerScreen>
                               ),
                             ),
                             TextButton(
-                              onPressed: controller.requestNotificationPermissionViaUI,
+                              onPressed:
+                                  controllerArg.requestNotificationPermissionViaUI,
                               child: const Text('Enable'),
                             ),
                           ],
@@ -190,19 +228,52 @@ class _TimerScreenState extends State<TimerScreen>
                       ),
                     ),
                   ],
-                  if (controller.errorMessage != null) ...<Widget>[
+                  if (controllerArg.errorMessage != null) ...<Widget>[
                     const SizedBox(height: 12),
                     Text(
-                      controller.errorMessage!,
+                      controllerArg.errorMessage!,
                       style: TextStyle(color: theme.colorScheme.error),
                     ),
                   ],
                   const SizedBox(height: 24),
-                  AdjustmentControls(onAdjust: controller.adjust),
+                  if (presets.isNotEmpty) ...<Widget>[
+                    Text('Presets', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final preset in presets)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: FilledButton.tonal(
+                              key: ValueKey<String>('preset-${preset.id}'),
+                              onPressed: () => _openPresets(controllerArg),
+                              child: Text(
+                                preset.action.name == 'add'
+                                    ? '+${preset.formattedDuration}'
+                                    : 'Set ${preset.formattedDuration}',
+                              ),
+                            ),
+                          ),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _openPresets(controllerArg),
+                            icon: const Icon(Icons.manage_search_rounded,
+                                size: 18),
+                            label: const Text('Manage'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                  AdjustmentControls(onAdjust: controllerArg.adjust),
                   const SizedBox(height: 24),
                   MultiplierControls(
                     multiplierMicros: view.multiplierMicros,
-                    onChanged: controller.setMultiplier,
+                    onChanged: controllerArg.setMultiplier,
                   ),
                   const SizedBox(height: 24),
                   Center(

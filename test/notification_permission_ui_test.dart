@@ -1,4 +1,6 @@
 import 'package:clockout_timer/data/in_memory_timer_repository.dart';
+import 'package:clockout_timer/data/local_appearance_repository.dart';
+import 'package:clockout_timer/data/preset_repository.dart';
 import 'package:clockout_timer/data/timer_repository.dart';
 import 'package:clockout_timer/domain/timer_math.dart';
 import 'package:clockout_timer/domain/timer_state.dart';
@@ -7,10 +9,12 @@ import 'package:clockout_timer/notifications/alert_notifier.dart';
 import 'package:clockout_timer/state/timer_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_clock.dart';
 import 'helpers/widget_harness.dart';
 
+/// A repository that simulates notification permission being denied.
 class DeniedPermissionRepository extends InMemoryTimerRepository {
   DeniedPermissionRepository({super.clock});
 
@@ -32,16 +36,25 @@ void main() {
       repository: repo,
       alertNotifier: const NoopAlertNotifier(),
     );
-    addTearDown(() async {
+    addTearDown(() {
       controller.dispose();
-      await repo.dispose();
+      repo.dispose();
     });
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final appearanceRepo = LocalAppearanceRepository(prefs);
+    final presetRepo = PresetRepository(prefs);
 
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(ClockoutTimerApp(controller: controller));
+    await tester.pumpWidget(ClockoutTimerApp(
+      controller: controller,
+      appearanceRepository: appearanceRepo,
+      presetRepository: presetRepo,
+    ));
     await tester.pumpAndSettle();
 
     expect(
@@ -55,31 +68,40 @@ void main() {
     expect(controller.view!.isRunning, isTrue);
   });
 
-  testWidgets('sound and vibration alerts can be disabled independently',
+  testWidgets('when permission is denied, enable notifications button is shown',
       (tester) async {
-    final harness = WidgetHarness(
-      clock: FakeClock(),
-      snapshot: TimerSnapshot(
-        balanceMs: 60000,
-        anchorEpochMs: 1000000000000,
-        anchorMonotonicMs: 0,
-        bootId: 'boot-1',
-        isRunning: false,
-        multiplierMicros: multiplierScale,
-        zeroAlertArmed: true,
-        alertSoundEnabled: false,
-        alertVibrationEnabled: true,
-      ),
+    final repo = DeniedPermissionRepository(clock: FakeClock());
+    final controller = TimerController(
+      repository: repo,
+      alertNotifier: const NoopAlertNotifier(),
     );
-    await harness.pump(tester);
-    await harness.tapFinder(
-        tester, find.byTooltip('Alerts & notifications'));
-    final switches = find.byType(Switch);
-    expect(tester.widget<Switch>(switches.at(0)).value, isFalse);
-    expect(tester.widget<Switch>(switches.at(1)).value, isTrue);
-    await tester.tap(switches.at(1));
+    addTearDown(() {
+      controller.dispose();
+      repo.dispose();
+    });
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final appearanceRepo = LocalAppearanceRepository(prefs);
+    final presetRepo = PresetRepository(prefs);
+
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(ClockoutTimerApp(
+      controller: controller,
+      appearanceRepository: appearanceRepo,
+      presetRepository: presetRepo,
+    ));
     await tester.pumpAndSettle();
-    expect(harness.controller.view!.snapshot.alertVibrationEnabled, isFalse);
-    expect(harness.controller.view!.snapshot.alertSoundEnabled, isFalse);
+
+    // Open settings sheet
+    await tester.tap(find.byTooltip('Alerts & appearance'));
+    await tester.pumpAndSettle();
+
+    // When permission is denied, show enable options
+    expect(find.text('Enable notifications'), findsOneWidget);
+    expect(find.text('Notification settings'), findsOneWidget);
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/preset.dart';
 import '../data/timer_repository.dart';
 import '../domain/timer_math.dart';
 import '../domain/timer_state.dart';
@@ -98,6 +99,39 @@ class TimerController extends ChangeNotifier {
 
   Future<void> setMultiplier(int micros) => _run(() async {
         view = await repository.setMultiplier(micros);
+      });
+
+  /// Applies a preset to the timer.
+  ///
+  /// If the preset has a different multiplier, settles elapsed time with the
+  /// old rate first, then applies the new rate.
+  /// [PresetAction.add] adds the duration to the current balance.
+  /// [PresetAction.set] sets the balance to the preset duration.
+  Future<void> applyPreset(Preset preset) => _run(() async {
+        // If the preset has a different multiplier, apply it first.
+        // This settles elapsed time with the old rate before re-anchoring.
+        if (preset.multiplierMicros != multiplierMicros) {
+          view = await repository.setMultiplier(preset.multiplierMicros);
+        }
+
+        final currentBalance = view?.balanceMs ?? 0;
+
+        final deltaMs = switch (preset.action) {
+          PresetAction.add => preset.durationMs,
+          PresetAction.set => preset.durationMs - currentBalance,
+        };
+
+        if (deltaMs != 0) {
+          final next = await repository.adjust(deltaMs);
+          view = next;
+          if (next.zeroCrossingAlert) {
+            await alertNotifier.showZeroCrossingAlert(
+              soundEnabled: next.snapshot.alertSoundEnabled,
+              vibrationEnabled: next.snapshot.alertVibrationEnabled,
+              formattedBalance: formatBalanceMs(next.balanceMs),
+            );
+          }
+        }
       });
 
   Future<void> setAlertOptions({bool? sound, bool? vibration}) => _run(() async {

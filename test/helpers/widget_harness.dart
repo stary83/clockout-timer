@@ -1,10 +1,13 @@
 import 'package:clockout_timer/data/in_memory_timer_repository.dart';
+import 'package:clockout_timer/data/local_appearance_repository.dart';
+import 'package:clockout_timer/data/preset_repository.dart';
 import 'package:clockout_timer/domain/timer_state.dart';
 import 'package:clockout_timer/main.dart';
 import 'package:clockout_timer/notifications/alert_notifier.dart';
 import 'package:clockout_timer/state/timer_controller.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_clock.dart';
 
@@ -26,6 +29,8 @@ class RecordingAlertNotifier implements AlertNotifier {
 
 class WidgetHarness {
   WidgetHarness({this.clock, this.snapshot}) {
+    // Initialize with empty SharedPreferences for appearance settings
+    SharedPreferences.setMockInitialValues({});
     repository = InMemoryTimerRepository(clock: clock, snapshot: snapshot);
     notifier = RecordingAlertNotifier();
     controller = TimerController(
@@ -46,7 +51,16 @@ class WidgetHarness {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(ClockoutTimerApp(controller: controller));
+
+    final prefs = await SharedPreferences.getInstance();
+    final appearanceRepo = LocalAppearanceRepository(prefs);
+    final presetRepo = PresetRepository(prefs);
+
+    await tester.pumpWidget(ClockoutTimerApp(
+      controller: controller,
+      appearanceRepository: appearanceRepo,
+      presetRepository: presetRepo,
+    ));
     await tester.pumpAndSettle();
   }
 

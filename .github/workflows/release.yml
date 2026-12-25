@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  # Trigger via version tag (e.g., v1.2.3)
+  push:
+    tags:
+      - 'v*'
+  # Or manual dispatch for draft/test releases
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number (e.g., 1.2.3 for v1.2.3)'
+        required: false
+        type: string
+      draft:
+        description: 'Create as draft release'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      name: ${{ steps.tag.outputs.name }}
+      draft: ${{ steps.tag.outputs.draft }}
+    steps:
+      - name: Determine version and tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            DRAFT="${{ github.event.inputs.draft }}"
+          else
+            VERSION="${GITHUB_REF#refs/tags/v}"
+            DRAFT="false"
+          fi
+          echo "tag=v${VERSION}" >> $GITHUB_OUTPUT
+          echo "name=v${VERSION}" >> $GITHUB_OUTPUT
+          echo "draft=${DRAFT}" >> $GITHUB_OUTPUT
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.22.0'
+          channel: 'stable'
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Flutter format check
+        run: flutter format --set-exit-if-for-multiple-files --output=none lib/ test/
+
+      - name: Flutter analyze
+        run: flutter analyze lib/
+
+      - name: Flutter test
+        run: flutter test
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Build appbundle
+        run: flutter build appbundle --release
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: build/app/outputs/flutter-apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk
+          path: build/app/outputs/flutter-apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Upload appbundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: appbundle
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Release ${{ needs.prepare.outputs.name }}
+          draft: ${{ needs.prepare.outputs.draft }}
+          generate_release_notes: true
+          files: |
+            artifacts/debug-apk/app-debug.apk
+            artifacts/release-apk/app-release.apk
+            artifacts/appbundle/app-release.aab

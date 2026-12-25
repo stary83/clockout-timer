@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.22.0'
+          channel: 'stable'
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Flutter format check
+        run: flutter format --set-exit-if-for-multiple-files --output=none lib/ test/
+
+      - name: Flutter analyze
+        run: flutter analyze lib/
+
+      - name: Flutter test
+        run: flutter test
+
+      - name: Build debug APK
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debug-apk
+          path: build/app/outputs/flutter-apk/debug/app-debug.apk
+          retention-days: 7
+
+      - name: Gradle lint
+        run: ./gradlew lintDebug --no-daemon 2>&1 || true

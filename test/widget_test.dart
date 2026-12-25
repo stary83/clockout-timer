@@ -73,8 +73,9 @@ void main() {
     expect(find.text('00:05:00'), findsOneWidget);
 
     await harness.tapText(tester, 'Custom subtract');
-    await tester.enterText(find.byType(TextField).at(0), '2');
-    await tester.enterText(find.byType(TextField).at(1), '30');
+    await tester.enterText(find.byType(TextField).at(0), '0');
+    await tester.enterText(find.byType(TextField).at(1), '2');
+    await tester.enterText(find.byType(TextField).at(2), '30');
     await harness.tapText(tester, 'Apply');
     expect(find.text('00:02:30'), findsOneWidget);
   });
@@ -135,7 +136,8 @@ void main() {
 
     await harness.tapText(tester, 'Custom add');
     await tester.enterText(find.byType(TextField).at(0), '0');
-    await tester.enterText(find.byType(TextField).at(1), '10');
+    await tester.enterText(find.byType(TextField).at(1), '0');
+    await tester.enterText(find.byType(TextField).at(2), '10');
     await harness.tapText(tester, 'Apply');
     expect(find.text('00:00:10'), findsOneWidget);
 
@@ -156,8 +158,8 @@ void main() {
     final harness = WidgetHarness(clock: FakeClock());
     await harness.pump(tester);
 
-    await harness.tapFinder(tester, find.byTooltip('Alerts & notifications'));
-    expect(find.text('Alerts & notifications'), findsOneWidget);
+    await harness.tapFinder(tester, find.byTooltip('Alerts & appearance'));
+    expect(find.text('Appearance'), findsOneWidget);
     final soundSwitch = find.byType(Switch).first;
     expect(tester.widget<Switch>(soundSwitch).value, isTrue);
     await tester.tap(soundSwitch);
