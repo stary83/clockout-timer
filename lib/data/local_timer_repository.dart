@@ -11,10 +11,8 @@ import 'timer_repository.dart';
 /// Local-only persistence for platforms without the native Android bridge.
 /// Stores the exact same JSON snapshot as the Android native store.
 class LocalTimerRepository implements TimerRepository {
-  LocalTimerRepository({
-    required this._prefs,
-    TimerClock? clock,
-  }) : _clock = clock ?? const SystemTimerClock();
+  LocalTimerRepository({required this._prefs, TimerClock? clock})
+    : _clock = clock ?? const SystemTimerClock();
 
   static const String storageKey = 'clockout_timer.snapshot.v1';
 
@@ -34,9 +32,7 @@ class LocalTimerRepository implements TimerRepository {
     final raw = _prefs.getString(storageKey);
     if (raw == null) return null;
     try {
-      return TimerSnapshot.fromJson(
-        jsonDecode(raw) as Map<String, dynamic>,
-      );
+      return TimerSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return null;
     }
@@ -45,12 +41,12 @@ class LocalTimerRepository implements TimerRepository {
   Future<void> _persist(TimerSnapshot snapshot) =>
       _prefs.setString(storageKey, jsonEncode(snapshot.toJson()));
 
-  TimerEngine _ensureEngine() => _engine ??= TimerEngine(
-        clock: _clock,
-        snapshot: _readPersisted(),
-      );
+  TimerEngine _ensureEngine() =>
+      _engine ??= TimerEngine(clock: _clock, snapshot: _readPersisted());
 
-  Future<TimerStateView> _apply(Future<TimerStateView> Function() action) async {
+  Future<TimerStateView> _apply(
+    Future<TimerStateView> Function() action,
+  ) async {
     final view = await action();
     await _persist(view.snapshot);
     return view;
@@ -84,11 +80,15 @@ class LocalTimerRepository implements TimerRepository {
   }
 
   @override
+  Future<TimerStateView> setMode(TimerMode mode) =>
+      _apply(() async => _ensureEngine().setMode(mode));
+
+  @override
   Future<TimerStateView> setAlertOptions({bool? sound, bool? vibration}) =>
-      _apply(() async => _ensureEngine().setAlertOptions(
-            sound: sound,
-            vibration: vibration,
-          ));
+      _apply(
+        () async =>
+            _ensureEngine().setAlertOptions(sound: sound, vibration: vibration),
+      );
 
   @override
   Future<TimerStateView> refresh() async {

@@ -13,11 +13,8 @@ class FakeClock implements TimerClock {
   String? bootId;
 
   @override
-  ClockReading read() => ClockReading(
-        epochMs: epochMs,
-        monotonicMs: monotonicMs,
-        bootId: bootId,
-      );
+  ClockReading read() =>
+      ClockReading(epochMs: epochMs, monotonicMs: monotonicMs, bootId: bootId);
 
   void advance(Duration duration) {
     final ms = duration.inMilliseconds;

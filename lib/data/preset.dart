@@ -24,20 +24,20 @@ class Preset {
   final PresetAction action;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'durationMs': durationMs,
-        'multiplierMicros': multiplierMicros,
-        'action': action.index,
-      };
+    'id': id,
+    'name': name,
+    'durationMs': durationMs,
+    'multiplierMicros': multiplierMicros,
+    'action': action.index,
+  };
 
   factory Preset.fromJson(Map<String, dynamic> json) => Preset(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        durationMs: (json['durationMs'] as num).toInt(),
-        multiplierMicros: (json['multiplierMicros'] as num?)?.toInt() ?? 1000000,
-        action: PresetAction.values[json['action'] as int? ?? 0],
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    durationMs: (json['durationMs'] as num).toInt(),
+    multiplierMicros: (json['multiplierMicros'] as num?)?.toInt() ?? 1000000,
+    action: PresetAction.values[json['action'] as int? ?? 0],
+  );
 
   /// Formatted duration for display (e.g., "15 min", "1 hr").
   String get formattedDuration => _formatDuration(durationMs.abs());
@@ -62,7 +62,10 @@ class Preset {
     final units = micros ~/ 1000000;
     final fraction = micros % 1000000;
     if (fraction == 0) return '$units×';
-    final trimmed = fraction.toString().padLeft(6, '0').replaceFirst(RegExp(r'0+$'), '');
+    final trimmed = fraction
+        .toString()
+        .padLeft(6, '0')
+        .replaceFirst(RegExp(r'0+$'), '');
     return '$units.$trimmed×';
   }
 
@@ -78,7 +81,8 @@ class Preset {
           action == other.action;
 
   @override
-  int get hashCode => Object.hash(id, name, durationMs, multiplierMicros, action);
+  int get hashCode =>
+      Object.hash(id, name, durationMs, multiplierMicros, action);
 }
 
 /// Whether a preset sets balance to the value or adds to current balance.
@@ -109,7 +113,7 @@ const List<Preset> defaultPresets = <Preset>[
     multiplierMicros: 1000000,
     action: PresetAction.add,
   ),
- Preset(
+  Preset(
     id: 'preset-30min',
     name: '30 min',
     durationMs: 30 * 60 * 1000,

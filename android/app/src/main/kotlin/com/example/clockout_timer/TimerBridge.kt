@@ -90,6 +90,12 @@ object TimerBridge {
           TimerCoordinator.apply(context, state)
           result.success(state.toMap())
         }
+        "setMode" -> {
+          val mode = call.argument<String>("mode") ?: TimerStore.MODE_COUNTDOWN
+          val state = TimerStore.setMode(context, mode)
+          TimerCoordinator.apply(context, state)
+          result.success(state.toMap())
+        }
         "setAlertOptions" -> {
           val state = TimerStore.setAlertOptions(
             context,
@@ -115,11 +121,6 @@ object TimerBridge {
         }
         "openNotificationSettings" -> {
           TimerNotifications.openNotificationSettings(context)
-          result.success(null)
-        }
-        "refreshNotification" -> {
-          val state = TimerStore.refresh(context)
-          TimerCoordinator.apply(context, state)
           result.success(null)
         }
         else -> result.notImplemented()

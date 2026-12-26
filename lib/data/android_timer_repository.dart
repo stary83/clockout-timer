@@ -26,7 +26,8 @@ class AndroidTimerRepository implements TimerRepository {
   Stream<TimerStateView> get externalChanges => _external.stream;
 
   @override
-  Stream<NotificationPermissionState> get permissionChanges => _permission.stream;
+  Stream<NotificationPermissionState> get permissionChanges =>
+      _permission.stream;
 
   static NotificationPermissionState _parsePermission(String? value) {
     switch (value) {
@@ -57,8 +58,14 @@ class AndroidTimerRepository implements TimerRepository {
     );
   }
 
-  Future<TimerStateView> _invoke(String method, [Map<String, dynamic>? args]) async {
-    final map = await _channel.invokeMethod<Map<dynamic, dynamic>>(method, args);
+  Future<TimerStateView> _invoke(
+    String method, [
+    Map<String, dynamic>? args,
+  ]) async {
+    final map = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      method,
+      args,
+    );
     if (map == null) {
       throw StateError('Native timer bridge returned null for $method');
     }
@@ -69,11 +76,14 @@ class AndroidTimerRepository implements TimerRepository {
     switch (call.method) {
       case 'onExternalStateChange':
         if (call.arguments is Map) {
-          _external.add(_viewFromMap(Map<dynamic, dynamic>.from(call.arguments as Map)));
+          _external.add(
+            _viewFromMap(Map<dynamic, dynamic>.from(call.arguments as Map)),
+          );
         }
       case 'onPermissionChanged':
         _permission.add(_parsePermission(call.arguments as String?));
     }
+    return null;
   }
 
   @override
@@ -101,6 +111,10 @@ class AndroidTimerRepository implements TimerRepository {
       'multiplierMicros': multiplierMicros,
     });
   }
+
+  @override
+  Future<TimerStateView> setMode(TimerMode mode) =>
+      _invoke('setMode', <String, dynamic>{'mode': mode.wireName});
 
   @override
   Future<TimerStateView> setAlertOptions({bool? sound, bool? vibration}) =>

@@ -41,15 +41,18 @@ void main() {
       expect(timer.view().balanceMs, Duration(minutes: 3).inMilliseconds);
     });
 
-    test('starting an already running timer does not re-anchor or lose time', () {
-      final clock = FakeClock();
-      final timer = engine(clock);
-      timer.adjust(tenMinutes.inMilliseconds);
-      timer.start();
-      clock.advance(oneMinute);
-      timer.start();
-      expect(timer.view().balanceMs, Duration(minutes: 9).inMilliseconds);
-    });
+    test(
+      'starting an already running timer does not re-anchor or lose time',
+      () {
+        final clock = FakeClock();
+        final timer = engine(clock);
+        timer.adjust(tenMinutes.inMilliseconds);
+        timer.start();
+        clock.advance(oneMinute);
+        timer.start();
+        expect(timer.view().balanceMs, Duration(minutes: 9).inMilliseconds);
+      },
+    );
 
     test('reset sets balance to zero, pauses, and re-arms alert', () {
       final clock = FakeClock();
@@ -134,28 +137,31 @@ void main() {
       expect(() => timer.setMultiplier(1250000), returnsNormally);
     });
 
-    test('changing multiplier mid-run settles elapsed time with the old rate', () {
-      final clock = FakeClock();
-      final timer = engine(clock);
-      timer.adjust(fiveMinutes.inMilliseconds);
-      timer.setMultiplier(1000000); // 1x
-      timer.start();
+    test(
+      'changing multiplier mid-run settles elapsed time with the old rate',
+      () {
+        final clock = FakeClock();
+        final timer = engine(clock);
+        timer.adjust(fiveMinutes.inMilliseconds);
+        timer.setMultiplier(1000000); // 1x
+        timer.start();
 
-      clock.advance(oneMinute); // 1 balance-minute at 1x -> 4 left
-      timer.setMultiplier(4000000); // 4x from now only
-      expect(timer.view().balanceMs, Duration(minutes: 4).inMilliseconds);
+        clock.advance(oneMinute); // 1 balance-minute at 1x -> 4 left
+        timer.setMultiplier(4000000); // 4x from now only
+        expect(timer.view().balanceMs, Duration(minutes: 4).inMilliseconds);
 
-      clock.advance(oneMinute); // 4 balance-minutes at 4x -> 0
-      expect(timer.view().balanceMs, 0);
-      clock.advance(const Duration(seconds: 1));
-      expect(timer.view().balanceMs, -4000);
+        clock.advance(oneMinute); // 4 balance-minutes at 4x -> 0
+        expect(timer.view().balanceMs, 0);
+        clock.advance(const Duration(seconds: 1));
+        expect(timer.view().balanceMs, -4000);
 
-      // Switching back to 0.5x does not restore any time.
-      timer.setMultiplier(500000);
-      expect(timer.view().balanceMs, -4000);
-      clock.advance(const Duration(seconds: 2));
-      expect(timer.view().balanceMs, -5000);
-    });
+        // Switching back to 0.5x does not restore any time.
+        timer.setMultiplier(500000);
+        expect(timer.view().balanceMs, -4000);
+        clock.advance(const Duration(seconds: 2));
+        expect(timer.view().balanceMs, -5000);
+      },
+    );
   });
 
   group('zero crossing and continued negative counting', () {
@@ -232,7 +238,10 @@ void main() {
       timer.start();
       final result = timer.adjust(-fifteenMinutes.inMilliseconds);
       expect(result.zeroCrossingAlert, isTrue);
-      expect(result.balanceMs, -Duration(minutes: 14, seconds: 30).inMilliseconds);
+      expect(
+        result.balanceMs,
+        -Duration(minutes: 14, seconds: 30).inMilliseconds,
+      );
       expect(timer.refresh().zeroCrossingAlert, isFalse);
     });
   });
@@ -269,24 +278,30 @@ void main() {
       expect(restored.view().isRunning, isTrue);
     });
 
-    test('ignores backward wall-clock jumps while monotonic clock is available', () {
-      final clock = FakeClock();
-      final timer = engine(clock);
-      timer.adjust(fiveMinutes.inMilliseconds);
-      timer.start();
-      clock.advance(oneMinute);
-      clock.setWallClockDelta(-const Duration(hours: 2).inMilliseconds);
-      expect(timer.view().balanceMs, Duration(minutes: 4).inMilliseconds);
-    });
+    test(
+      'ignores backward wall-clock jumps while monotonic clock is available',
+      () {
+        final clock = FakeClock();
+        final timer = engine(clock);
+        timer.adjust(fiveMinutes.inMilliseconds);
+        timer.start();
+        clock.advance(oneMinute);
+        clock.setWallClockDelta(-const Duration(hours: 2).inMilliseconds);
+        expect(timer.view().balanceMs, Duration(minutes: 4).inMilliseconds);
+      },
+    );
 
-    test('ignores forward wall-clock jumps while monotonic clock is available', () {
-      final clock = FakeClock();
-      final timer = engine(clock);
-      timer.adjust(fiveMinutes.inMilliseconds);
-      timer.start();
-      clock.setWallClockDelta(const Duration(hours: 2).inMilliseconds);
-      expect(timer.view().balanceMs, fiveMinutes.inMilliseconds);
-    });
+    test(
+      'ignores forward wall-clock jumps while monotonic clock is available',
+      () {
+        final clock = FakeClock();
+        final timer = engine(clock);
+        timer.adjust(fiveMinutes.inMilliseconds);
+        timer.start();
+        clock.setWallClockDelta(const Duration(hours: 2).inMilliseconds);
+        expect(timer.view().balanceMs, fiveMinutes.inMilliseconds);
+      },
+    );
 
     test('negative monotonic delta is clamped to zero', () {
       final clock = FakeClock();

@@ -1,130 +1,225 @@
 name: Release
 
 on:
-  # Trigger via version tag (e.g., v1.2.3)
   push:
     tags:
-      - 'v*'
-  # Or manual dispatch for draft/test releases
+      - 'v*.*.*'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version number (e.g., 1.2.3 for v1.2.3)'
+        description: 'Version that matches pubspec.yaml (e.g. 1.0.0). Leave blank to read pubspec.yaml.'
         required: false
         type: string
-      draft:
-        description: 'Create as draft release'
-        required: false
-        type: boolean
-        default: false
+
+# Default to read-only. Only the publish job may write a release.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  prepare:
+  verify:
+    name: Verify version, format, analyze and test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      name: ${{ steps.tag.outputs.name }}
-      draft: ${{ steps.tag.outputs.draft }}
-    steps:
-      - name: Determine version and tag
-        id: tag
-        run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-            DRAFT="${{ github.event.inputs.draft }}"
-          else
-            VERSION="${GITHUB_REF#refs/tags/v}"
-            DRAFT="false"
-          fi
-          echo "tag=v${VERSION}" >> $GITHUB_OUTPUT
-          echo "name=v${VERSION}" >> $GITHUB_OUTPUT
-          echo "draft=${DRAFT}" >> $GITHUB_OUTPUT
-
-  build:
-    needs: prepare
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./android
-
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      is_tag: ${{ steps.version.outputs.is_tag }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - name: Set up Java 17
+        # actions/setup-java v6.3.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Flutter
+        # subosito/flutter-action v2.9.1
+        uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba
         with:
-          flutter-version: '3.22.0'
-          channel: 'stable'
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
 
-      - name: Flutter pub get
+      - name: Install dependencies
         run: flutter pub get
 
-      - name: Flutter format check
-        run: flutter format --set-exit-if-for-multiple-files --output=none lib/ test/
+      - name: Resolve and validate version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          PUBSPEC_VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
+          if [ -z "$PUBSPEC_VERSION" ]; then
+            echo "::error::Could not read version from pubspec.yaml"
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+            if [ "$TAG" != "v$PUBSPEC_VERSION" ]; then
+              echo "::error::Tag $TAG does not match pubspec.yaml version v$PUBSPEC_VERSION"
+              exit 1
+            fi
+            IS_TAG="true"
+          else
+            # Manual runs always create a draft release. Only one that matches
+            # pubspec.yaml is allowed.
+            VERSION="${INPUT_VERSION:-$PUBSPEC_VERSION}"
+            if [ "$VERSION" != "$PUBSPEC_VERSION" ]; then
+              echo "::error::Input version $VERSION does not match pubspec.yaml version $PUBSPEC_VERSION"
+              exit 1
+            fi
+            IS_TAG="false"
+          fi
+          echo "version=$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_tag=$IS_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Flutter analyze
-        run: flutter analyze lib/
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
 
-      - name: Flutter test
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run tests
         run: flutter test
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+  build:
+    name: Build Android release artifacts
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    env:
+      # Passed only when configured as repository secrets. Values are never
+      # printed. See docs/releasing.md.
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+    steps:
+      - name: Checkout repository
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Build release APK
-        run: flutter build apk --release
-
-      - name: Build appbundle
-        run: flutter build appbundle --release
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - name: Set up Java 17
+        # actions/setup-java v6.3.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
-          name: debug-apk
-          path: build/app/outputs/flutter-apk/debug/app-debug.apk
-          retention-days: 30
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
 
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
+      - name: Set up Flutter
+        # subosito/flutter-action v2.9.1
+        uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba
         with:
-          name: release-apk
-          path: build/app/outputs/flutter-apk/release/app-release.apk
-          retention-days: 30
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
 
-      - name: Upload appbundle
-        uses: actions/upload-artifact@v4
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check release signing secrets
+        id: signing
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && \
+             [ -n "$RELEASE_KEYSTORE_PASSWORD" ] && \
+             [ -n "$RELEASE_KEY_ALIAS" ] && \
+             [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require release signing secrets for tag releases
+        if: needs.verify.outputs.is_tag == 'true' && steps.signing.outputs.signed != 'true'
+        run: |
+          echo "::error::Tag releases require all four signing secrets: RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Aborting so no debug-signed build is published as a production release."
+          exit 1
+
+      - name: Decode release keystore
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build release APK and AAB
+        run: |
+          set -euo pipefail
+          flutter build apk --release
+          flutter build appbundle --release
+
+      - name: Prepare artifacts
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.verify.outputs.version }}"
+          LABEL="release"
+          if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+            LABEL="DEBUG-SIGNED"
+          fi
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/ClockoutTimer-${VERSION}-${LABEL}.apk"
+          cp build/app/outputs/bundle/release/app-release.aab \
+            "dist/ClockoutTimer-${VERSION}-${LABEL}.aab"
+
+      - name: Upload release artifacts
+        # actions/upload-artifact v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: appbundle
-          path: build/app/outputs/bundle/release/app-release.aab
+          name: release-artifacts
+          path: dist/*
           retention-days: 30
+          if-no-files-found: error
 
   publish:
-    needs: build
+    name: Create GitHub Release
+    needs: [verify, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Write permission is granted only to this job, only after verify and
+    # build succeeded. Uses the repository-provided GITHUB_TOKEN.
     permissions:
       contents: write
-
     steps:
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        # actions/download-artifact v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          path: artifacts
+          name: release-artifacts
+          path: dist
 
-      - name: Create release
-        uses: softprops/action-gh-release@v2
+      - name: Create GitHub Release
+        # softprops/action-gh-release v3.1.1
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
         with:
-          tag_name: ${{ needs.prepare.outputs.tag }}
-          name: Release ${{ needs.prepare.outputs.name }}
-          draft: ${{ needs.prepare.outputs.draft }}
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: Clockout Timer ${{ needs.verify.outputs.tag }}
+          # Manual runs are always drafts. Tag pushes must be signed (enforced
+          # in the build job) and create a published release.
+          draft: ${{ needs.verify.outputs.is_tag != 'true' }}
+          prerelease: false
           generate_release_notes: true
-          files: |
-            artifacts/debug-apk/app-debug.apk
-            artifacts/release-apk/app-release.apk
-            artifacts/appbundle/app-release.aab
+          body: |
+            ${{ needs.build.outputs.signed == 'true' && 'Signed Android release artifacts.' || 'DRAFT TEST BUILD - artifacts are signed with the Android debug key and are NOT production-ready. Do not distribute.' }}
+
+            - ClockoutTimer-${{ needs.verify.outputs.version }}-*.apk: install directly on an Android device.
+            - ClockoutTimer-${{ needs.verify.outputs.version }}-*.aab: upload to Google Play Console (not directly installable).
+          files: dist/*

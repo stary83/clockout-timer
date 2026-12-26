@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/timer_math.dart';
+import '../../domain/timer_state.dart';
 
 /// Speaks the balance naturally for screen readers.
 String semanticBalanceLabel(int balanceMs) {
@@ -27,12 +28,14 @@ class BalanceDisplay extends StatelessWidget {
     required this.anchorBalanceMs,
     required this.isRunning,
     required this.multiplierLabel,
+    required this.mode,
   });
 
   final int balanceMs;
   final int anchorBalanceMs;
   final bool isRunning;
   final String multiplierLabel;
+  final TimerMode mode;
 
   @override
   Widget build(BuildContext context) {
@@ -43,35 +46,57 @@ class BalanceDisplay extends StatelessWidget {
 
     // Progress toward zero relative to the balance at the anchor. Once below
     // zero the ring is full and switches to the negative accent color.
+    // Count-up mode has no target, so the ring stays empty.
     final double progress;
-    if (anchorBalanceMs <= 0) {
+    if (mode == TimerMode.countup) {
+      progress = 0.0;
+    } else if (anchorBalanceMs <= 0) {
       progress = balanceMs < 0 ? 1.0 : 0.0;
     } else {
-      progress = ((anchorBalanceMs - balanceMs) / anchorBalanceMs)
-          .clamp(0.0, 1.0);
+      progress = ((anchorBalanceMs - balanceMs) / anchorBalanceMs).clamp(
+        0.0,
+        1.0,
+      );
     }
     final ringColor = isNegative ? colorScheme.error : colorScheme.primary;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 4,
           children: <Widget>[
-            Icon(
-              isRunning ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              size: 18,
-              color: isRunning ? colorScheme.primary : colorScheme.outline,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  isRunning ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  size: 18,
+                  color: isRunning ? colorScheme.primary : colorScheme.outline,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  isRunning ? 'Running' : 'Paused',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: isRunning
+                        ? colorScheme.primary
+                        : colorScheme.outline,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
             Text(
-              isRunning ? 'Running' : 'Paused',
+              mode.label,
+              key: const ValueKey<String>('mode-label'),
               style: theme.textTheme.labelLarge?.copyWith(
-                color: isRunning ? colorScheme.primary : colorScheme.outline,
+                color: colorScheme.onSurfaceVariant,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(width: 10),
             Text(
               'Rate $multiplierLabel',
               style: theme.textTheme.labelLarge?.copyWith(
@@ -113,7 +138,9 @@ class BalanceDisplay extends StatelessWidget {
                       fontFeatures: const <FontFeature>[
                         FontFeature.tabularFigures(),
                       ],
-                      color: isNegative ? colorScheme.error : colorScheme.onSurface,
+                      color: isNegative
+                          ? colorScheme.error
+                          : colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -124,13 +151,16 @@ class BalanceDisplay extends StatelessWidget {
         const SizedBox(height: 12),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
-          child: isNegative
+          child: isNegative && mode == TimerMode.countdown
               ? Row(
                   key: const ValueKey<String>('negative-label'),
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    Icon(Icons.warning_amber_rounded,
-                        size: 18, color: colorScheme.error),
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: colorScheme.error,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       'Past clock-out time',

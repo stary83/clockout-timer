@@ -6,8 +6,9 @@ import 'helpers/fake_clock.dart';
 import 'helpers/widget_harness.dart';
 
 void main() {
-  testWidgets('main screen shows start control and zero balance',
-      (tester) async {
+  testWidgets('main screen shows start control and zero balance', (
+    tester,
+  ) async {
     final harness = WidgetHarness(clock: FakeClock());
     await harness.pump(tester);
 
@@ -26,26 +27,34 @@ void main() {
     expect(find.text('00:05:00'), findsOneWidget);
 
     await harness.tapFinder(
-        tester, find.byKey(const ValueKey<String>('start-pause-button')));
+      tester,
+      find.byKey(const ValueKey<String>('start-pause-button')),
+    );
     expect(find.text('Pause'), findsOneWidget);
 
     await harness.advance(tester, const Duration(minutes: 1));
     expect(find.text('00:04:00'), findsOneWidget);
 
     await harness.tapFinder(
-        tester, find.byKey(const ValueKey<String>('start-pause-button')));
+      tester,
+      find.byKey(const ValueKey<String>('start-pause-button')),
+    );
     expect(find.text('Start'), findsOneWidget);
 
     // Reset asks for confirmation and cancels cleanly.
     await harness.tapFinder(
-        tester, find.byKey(const ValueKey<String>('reset-button')));
+      tester,
+      find.byKey(const ValueKey<String>('reset-button')),
+    );
     expect(find.text('Reset timer?'), findsOneWidget);
     await harness.tapText(tester, 'Cancel');
     await tester.pumpAndSettle();
     expect(find.text('00:04:00'), findsOneWidget);
 
     await harness.tapFinder(
-        tester, find.byKey(const ValueKey<String>('reset-button')));
+      tester,
+      find.byKey(const ValueKey<String>('reset-button')),
+    );
     await harness.tapFinder(
       tester,
       find.descendant(
@@ -58,8 +67,9 @@ void main() {
     expect(find.text('Start'), findsOneWidget);
   });
 
-  testWidgets('adds and subtracts time including custom duration',
-      (tester) async {
+  testWidgets('adds and subtracts time including custom duration', (
+    tester,
+  ) async {
     final harness = WidgetHarness(clock: FakeClock());
     await harness.pump(tester);
 
@@ -80,8 +90,9 @@ void main() {
     expect(find.text('00:02:30'), findsOneWidget);
   });
 
-  testWidgets('negative time displays with minus sign and keeps counting',
-      (tester) async {
+  testWidgets('negative time displays with minus sign and keeps counting', (
+    tester,
+  ) async {
     final harness = WidgetHarness(
       clock: FakeClock(),
       snapshot: TimerSnapshot(
@@ -128,8 +139,9 @@ void main() {
     expect(find.text('Rate 1.25×'), findsOneWidget);
   });
 
-  testWidgets('zero-crossing alert fires once while continuing below zero',
-      (tester) async {
+  testWidgets('zero-crossing alert fires once while continuing below zero', (
+    tester,
+  ) async {
     final clock = FakeClock();
     final harness = WidgetHarness(clock: clock);
     await harness.pump(tester);
@@ -142,7 +154,9 @@ void main() {
     expect(find.text('00:00:10'), findsOneWidget);
 
     await harness.tapFinder(
-        tester, find.byKey(const ValueKey<String>('start-pause-button')));
+      tester,
+      find.byKey(const ValueKey<String>('start-pause-button')),
+    );
     await harness.advance(tester, const Duration(seconds: 12));
     expect(harness.notifier.alertCount, 1);
     expect(find.text('−00:00:02'), findsOneWidget);
@@ -153,8 +167,9 @@ void main() {
     expect(find.text('−00:00:12'), findsOneWidget);
   });
 
-  testWidgets('settings sheet controls alert sound and vibration',
-      (tester) async {
+  testWidgets('settings sheet controls alert sound and vibration', (
+    tester,
+  ) async {
     final harness = WidgetHarness(clock: FakeClock());
     await harness.pump(tester);
 
@@ -168,8 +183,9 @@ void main() {
     expect(harness.controller.view!.snapshot.alertSoundEnabled, isFalse);
   });
 
-  testWidgets('custom multiplier invalid input shows validation message',
-      (tester) async {
+  testWidgets('custom multiplier invalid input shows validation message', (
+    tester,
+  ) async {
     final harness = WidgetHarness(clock: FakeClock());
     await harness.pump(tester);
 

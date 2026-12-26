@@ -6,6 +6,7 @@ import android.content.Context
 object TimerCoordinator {
   fun apply(context: Context, result: TimerStore.Result) {
     TimerNotifications.ensureChannels(context)
+    ConcurrentStore.syncWithMain(context, result.state.isRunning)
     if (result.zeroCrossingAlert) {
       TimerNotifications.showZeroCrossingAlert(context, result)
     }

@@ -17,17 +17,16 @@ class PresetRepository {
     if (raw == null) return <Preset>[];
     try {
       final list = jsonDecode(raw) as List<dynamic>;
-      return list.map((e) => Preset.fromJson(e as Map<String, dynamic>)).toList();
+      return list
+          .map((e) => Preset.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (_) {
       return <Preset>[];
     }
   }
 
   /// All presets including defaults.
-  List<Preset> get allPresets => [
-        ...defaultPresets,
-        ...customPresets,
-      ];
+  List<Preset> get allPresets => [...defaultPresets, ...customPresets];
 
   /// Saves the list of custom presets.
   Future<void> _save(List<Preset> presets) async {

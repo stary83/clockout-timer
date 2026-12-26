@@ -20,11 +20,13 @@ class TimerActionReceiver : BroadcastReceiver() {
         TimerNotifications.ACTION_RESUME -> {
           TimerCoordinator.apply(app, TimerStore.start(app))
         }
-        TimerNotifications.ACTION_ADD_5 -> {
-          TimerCoordinator.apply(app, TimerStore.adjust(app, 5 * 60_000L))
-        }
-        TimerNotifications.ACTION_SUB_5 -> {
-          TimerCoordinator.apply(app, TimerStore.adjust(app, -5 * 60_000L))
+        TimerNotifications.ACTION_TOGGLE_CONCURRENT -> {
+          val id = intent.getStringExtra(TimerNotifications.EXTRA_TIMER_ID)
+          if (id != null) {
+            val mainRunning = TimerStore.load(app).isRunning
+            ConcurrentStore.toggle(app, id, mainRunning)
+            TimerCoordinator.apply(app, TimerStore.refresh(app))
+          }
         }
         TimerNotifications.ACTION_ZERO_ALARM,
         Intent.ACTION_BOOT_COMPLETED,

@@ -6,18 +6,15 @@
 /// immune to wall-clock changes within a single boot. [bootId] identifies the
 /// current boot so a stale monotonic anchor is never used after a restart.
 class ClockReading {
-  const ClockReading({
-    required this.epochMs,
-    this.monotonicMs,
-    this.bootId,
-  });
+  const ClockReading({required this.epochMs, this.monotonicMs, this.bootId});
 
   final int epochMs;
   final int? monotonicMs;
   final String? bootId;
 
   @override
-  String toString() => 'ClockReading(epochMs: $epochMs, '
+  String toString() =>
+      'ClockReading(epochMs: $epochMs, '
       'monotonicMs: $monotonicMs, bootId: $bootId)';
 }
 

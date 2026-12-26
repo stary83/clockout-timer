@@ -5,9 +5,12 @@ import '../data/local_appearance_repository.dart';
 import '../data/preset_repository.dart';
 import '../data/timer_repository.dart';
 import '../domain/timer_math.dart';
+import '../state/concurrent_timers_controller.dart';
 import '../state/timer_controller.dart';
 import 'widgets/adjustment_controls.dart';
 import 'widgets/balance_display.dart';
+import 'widgets/concurrent_timers_panel.dart';
+import 'widgets/mode_controls.dart';
 import 'widgets/multiplier_controls.dart';
 import 'widgets/presets_sheet.dart';
 import 'widgets/settings_sheet.dart';
@@ -16,12 +19,14 @@ class TimerScreen extends StatefulWidget {
   const TimerScreen({
     super.key,
     required this.controller,
+    required this.concurrentController,
     required this.appearanceRepository,
     required this.presetRepository,
     required this.onThemeChanged,
   });
 
   final TimerController controller;
+  final ConcurrentTimersController concurrentController;
   final LocalAppearanceRepository appearanceRepository;
   final PresetRepository presetRepository;
   final void Function(AppThemeMode mode) onThemeChanged;
@@ -30,19 +35,25 @@ class TimerScreen extends StatefulWidget {
   State<TimerScreen> createState() => _TimerScreenState();
 }
 
-class _TimerScreenState extends State<TimerScreen>
-    with WidgetsBindingObserver {
+class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.controller.addListener(_syncConcurrentWithMain);
     widget.controller.initialize();
+    widget.concurrentController.initialize();
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncConcurrentWithMain);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _syncConcurrentWithMain() {
+    widget.concurrentController.syncWithMainTimer(widget.controller.isRunning);
   }
 
   @override
@@ -51,9 +62,11 @@ class _TimerScreenState extends State<TimerScreen>
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       widget.controller.refresh();
+      widget.concurrentController.refresh();
     }
     if (state == AppLifecycleState.resumed) {
       widget.controller.refreshPermission();
+      widget.concurrentController.reload();
     }
   }
 
@@ -64,8 +77,9 @@ class _TimerScreenState extends State<TimerScreen>
       builder: (context) => AlertDialog(
         title: const Text('Reset timer?'),
         content: Text(
-          'This sets the balance to 00:00:00 and pauses the timer. '
-          'The current balance ($current) will be discarded.',
+          'This sets the main timer to 00:00:00 and pauses it. '
+          'The current value ($current) will be discarded. '
+          'Concurrent timers and presets are not affected.',
         ),
         actions: <Widget>[
           TextButton(
@@ -74,10 +88,8 @@ class _TimerScreenState extends State<TimerScreen>
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  Theme.of(context).colorScheme.error, // ignore: avoid_red_async_for_ui
-              foregroundColor:
-                  Theme.of(context).colorScheme.onError,
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Reset'),
@@ -89,21 +101,25 @@ class _TimerScreenState extends State<TimerScreen>
   }
 
   Future<void> _openSettings(TimerController controller) async {
-    final currentMode = widget.appearanceRepository.themeMode;
+    var currentThemeMode = widget.appearanceRepository.themeMode;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (_) => AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) => SettingsSheet(
-          snapshot: controller.view!.snapshot,
-          permissionState: controller.permissionState,
-          onAlertOptionsChanged: controller.setAlertOptions,
-          onOpenNotificationSettings: controller.openNotificationSettings,
-          onRequestPermission:
-              controller.requestNotificationPermissionViaUI,
-          currentThemeMode: currentMode,
-          onThemeChanged: widget.onThemeChanged,
+      builder: (_) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) => SettingsSheet(
+            snapshot: controller.view!.snapshot,
+            permissionState: controller.permissionState,
+            onAlertOptionsChanged: controller.setAlertOptions,
+            onOpenNotificationSettings: controller.openNotificationSettings,
+            onRequestPermission: controller.requestNotificationPermissionViaUI,
+            currentThemeMode: currentThemeMode,
+            onThemeChanged: (mode) {
+              setSheetState(() => currentThemeMode = mode);
+              widget.onThemeChanged(mode);
+            },
+          ),
         ),
       ),
     );
@@ -126,7 +142,10 @@ class _TimerScreenState extends State<TimerScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AnimatedBuilder(
-      animation: widget.controller,
+      animation: Listenable.merge(<Listenable>[
+        widget.controller,
+        widget.concurrentController,
+      ]),
       builder: (context, _) {
         final controllerArg = widget.controller;
         final view = controllerArg.view;
@@ -168,6 +187,12 @@ class _TimerScreenState extends State<TimerScreen>
                     anchorBalanceMs: view.snapshot.balanceMs,
                     isRunning: isRunning,
                     multiplierLabel: view.formattedMultiplier,
+                    mode: view.mode,
+                  ),
+                  const SizedBox(height: 16),
+                  ModeControls(
+                    mode: view.mode,
+                    onChanged: controllerArg.setMode,
                   ),
                   const SizedBox(height: 20),
                   Row(
@@ -178,9 +203,11 @@ class _TimerScreenState extends State<TimerScreen>
                           child: FilledButton.icon(
                             key: const ValueKey<String>('start-pause-button'),
                             onPressed: controllerArg.toggleStartPause,
-                            icon: Icon(isRunning
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded),
+                            icon: Icon(
+                              isRunning
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                            ),
                             label: Text(isRunning ? 'Pause' : 'Start'),
                           ),
                         ),
@@ -206,8 +233,10 @@ class _TimerScreenState extends State<TimerScreen>
                         padding: const EdgeInsets.all(12),
                         child: Row(
                           children: <Widget>[
-                            Icon(Icons.notifications_off_outlined,
-                                color: theme.colorScheme.onErrorContainer),
+                            Icon(
+                              Icons.notifications_off_outlined,
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -219,8 +248,8 @@ class _TimerScreenState extends State<TimerScreen>
                               ),
                             ),
                             TextButton(
-                              onPressed:
-                                  controllerArg.requestNotificationPermissionViaUI,
+                              onPressed: controllerArg
+                                  .requestNotificationPermissionViaUI,
                               child: const Text('Enable'),
                             ),
                           ],
@@ -235,6 +264,10 @@ class _TimerScreenState extends State<TimerScreen>
                       style: TextStyle(color: theme.colorScheme.error),
                     ),
                   ],
+                  const SizedBox(height: 24),
+                  ConcurrentTimersPanel(
+                    controller: widget.concurrentController,
+                  ),
                   const SizedBox(height: 24),
                   if (presets.isNotEmpty) ...<Widget>[
                     Text('Presets', style: theme.textTheme.titleMedium),
@@ -260,8 +293,10 @@ class _TimerScreenState extends State<TimerScreen>
                           constraints: const BoxConstraints(minHeight: 48),
                           child: OutlinedButton.icon(
                             onPressed: () => _openPresets(controllerArg),
-                            icon: const Icon(Icons.manage_search_rounded,
-                                size: 18),
+                            icon: const Icon(
+                              Icons.manage_search_rounded,
+                              size: 18,
+                            ),
                             label: const Text('Manage'),
                           ),
                         ),

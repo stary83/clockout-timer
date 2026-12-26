@@ -4,11 +4,7 @@ import '../../data/preset.dart';
 
 /// A dialog for creating or editing a preset.
 class PresetEditor extends StatefulWidget {
-  const PresetEditor({
-    super.key,
-    required this.onSaved,
-    this.initialPreset,
-  });
+  const PresetEditor({super.key, required this.onSaved, this.initialPreset});
 
   final void Function(Preset preset) onSaved;
   final Preset? initialPreset;
@@ -40,7 +36,7 @@ class _PresetEditorState extends State<PresetEditor> {
     _durationSecController = TextEditingController(
       text: (totalSeconds % 60).toString(),
     );
-    _isAdd = preset?.action == PresetAction.add;
+    _isAdd = preset == null || preset.action == PresetAction.add;
   }
 
   @override
@@ -158,25 +154,25 @@ class _PresetEditorState extends State<PresetEditor> {
             const SizedBox(height: 16),
             const Text('Action'),
             const SizedBox(height: 8),
-            RadioListTile<PresetAction>(
-              title: const Text('Add to time'),
-              value: PresetAction.add,
+            RadioGroup<PresetAction>(
               groupValue: _isAdd ? PresetAction.add : PresetAction.set,
               onChanged: (value) {
                 if (value != null) {
                   setState(() => _isAdd = value == PresetAction.add);
                 }
               },
-            ),
-            RadioListTile<PresetAction>(
-              title: const Text('Set time to this value'),
-              value: PresetAction.set,
-              groupValue: _isAdd ? PresetAction.add : PresetAction.set,
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _isAdd = value == PresetAction.add);
-                }
-              },
+              child: const Column(
+                children: <Widget>[
+                  RadioListTile<PresetAction>(
+                    title: Text('Add to time'),
+                    value: PresetAction.add,
+                  ),
+                  RadioListTile<PresetAction>(
+                    title: Text('Set time to this value'),
+                    value: PresetAction.set,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -186,10 +182,7 @@ class _PresetEditorState extends State<PresetEditor> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _save,
-          child: const Text('Save'),
-        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
       ],
     );
   }

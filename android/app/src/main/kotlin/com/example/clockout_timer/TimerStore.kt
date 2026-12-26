@@ -22,6 +22,11 @@ object TimerStore {
   const val MIN_MULTIPLIER = 100_000L
   const val MAX_MULTIPLIER = 10_000_000L
   const val DEFAULT_MULTIPLIER = SCALE
+  const val MODE_COUNTDOWN = "countdown"
+  const val MODE_COUNTUP = "countup"
+
+  fun normalizeMode(mode: String?): String =
+    if (mode == MODE_COUNTUP) MODE_COUNTUP else MODE_COUNTDOWN
 
   data class State(
     val balanceMs: Long,
@@ -33,6 +38,7 @@ object TimerStore {
     val zeroAlertArmed: Boolean,
     val alertSoundEnabled: Boolean = true,
     val alertVibrationEnabled: Boolean = true,
+    val mode: String = MODE_COUNTDOWN,
   ) {
     fun toJson(): JSONObject = JSONObject().apply {
       put("balanceMs", balanceMs)
@@ -46,6 +52,7 @@ object TimerStore {
       put("zeroAlertArmed", zeroAlertArmed)
       put("alertSoundEnabled", alertSoundEnabled)
       put("alertVibrationEnabled", alertVibrationEnabled)
+      put("mode", mode)
     }
 
     fun toMap(): Map<String, Any?> = mapOf(
@@ -58,6 +65,7 @@ object TimerStore {
       "zeroAlertArmed" to zeroAlertArmed,
       "alertSoundEnabled" to alertSoundEnabled,
       "alertVibrationEnabled" to alertVibrationEnabled,
+      "mode" to mode,
     )
   }
 
@@ -133,6 +141,7 @@ object TimerStore {
         zeroAlertArmed = json.optBoolean("zeroAlertArmed", true),
         alertSoundEnabled = json.optBoolean("alertSoundEnabled", true),
         alertVibrationEnabled = json.optBoolean("alertVibrationEnabled", true),
+        mode = normalizeMode(json.optString("mode", MODE_COUNTDOWN)),
       )
     } catch (_: Exception) {
       defaultState()
@@ -165,7 +174,10 @@ object TimerStore {
     if (elapsed <= 0L) return state.balanceMs
     val delta = (BigInteger.valueOf(elapsed) * BigInteger.valueOf(state.multiplierMicros))
       .divide(BigInteger.valueOf(SCALE))
-    return clamp64(BigInteger.valueOf(state.balanceMs).subtract(delta))
+    val base = BigInteger.valueOf(state.balanceMs)
+    return clamp64(
+      if (state.mode == MODE_COUNTUP) base.add(delta) else base.subtract(delta),
+    )
   }
 
   private fun anchor(state: State, now: ClockNow, balanceMs: Long): State = state.copy(
@@ -186,8 +198,8 @@ object TimerStore {
     val state = load(context)
     val now = now()
     val current = computeBalanceMs(state, now)
-    val crossed = state.isRunning && state.zeroAlertArmed &&
-      state.balanceMs > 0L && current <= 0L
+    val crossed = state.mode == MODE_COUNTDOWN && state.isRunning &&
+      state.zeroAlertArmed && state.balanceMs > 0L && current <= 0L
     val updated = if (crossed) state.copy(zeroAlertArmed = false) else state
     if (crossed) save(context, updated)
     return result(updated, now, crossed)
@@ -214,13 +226,15 @@ object TimerStore {
   @Synchronized
   fun reset(context: Context): Result {
     val now = now()
+    val previous = load(context)
     val updated = defaultState().copy(
       anchorEpochMs = now.epochMs,
       anchorMonotonicMs = now.monotonicMs,
       bootId = now.bootId,
-      multiplierMicros = load(context).multiplierMicros,
-      alertSoundEnabled = load(context).alertSoundEnabled,
-      alertVibrationEnabled = load(context).alertVibrationEnabled,
+      multiplierMicros = previous.multiplierMicros,
+      alertSoundEnabled = previous.alertSoundEnabled,
+      alertVibrationEnabled = previous.alertVibrationEnabled,
+      mode = previous.mode,
     )
     save(context, updated)
     return result(updated, now, false)
@@ -231,13 +245,37 @@ object TimerStore {
     val now = now()
     val settled = settle(load(context), now)
     val nextBalance = clamp64(BigInteger.valueOf(settled.balanceMs).add(BigInteger.valueOf(deltaMs)))
-    val crossed = settled.zeroAlertArmed && settled.isRunning &&
+    val crossed = settled.mode == MODE_COUNTDOWN && settled.zeroAlertArmed && settled.isRunning &&
       settled.balanceMs > 0L && nextBalance <= 0L
     val updated = anchor(settled, now, nextBalance).copy(
       zeroAlertArmed = if (crossed) false else (nextBalance > 0L || settled.zeroAlertArmed),
     )
     save(context, updated)
     return result(updated, now, crossed)
+  }
+
+  /**
+   * Switches between countdown and count-up. Elapsed time is settled with the
+   * old mode first, the current value is preserved, and the running state is
+   * kept so a running timer continues in the new direction. Selecting the
+   * current mode is a no-op.
+   */
+  @Synchronized
+  fun setMode(context: Context, mode: String): Result {
+    require(mode == MODE_COUNTDOWN || mode == MODE_COUNTUP) {
+      "Mode out of allowed values: $mode"
+    }
+    val now = now()
+    val state = load(context)
+    if (state.mode == mode) return result(state, now, false)
+    val settled = settle(state, now)
+    val rearmed = settled.balanceMs > 0L || settled.zeroAlertArmed
+    val updated = anchor(settled, now, settled.balanceMs).copy(
+      mode = mode,
+      zeroAlertArmed = rearmed,
+    )
+    save(context, updated)
+    return result(updated, now, false)
   }
 
   @Synchronized
@@ -271,6 +309,7 @@ object TimerStore {
   /** Remaining real milliseconds until the positive balance reaches zero. */
   fun remainingRealMs(state: State, now: ClockNow): Long? {
     if (!state.isRunning || !state.zeroAlertArmed) return null
+    if (state.mode != MODE_COUNTDOWN) return null
     val balance = computeBalanceMs(state, now)
     if (balance <= 0L) return null
     val micros = (BigInteger.valueOf(balance) * BigInteger.valueOf(SCALE) +

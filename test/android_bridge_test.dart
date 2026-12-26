@@ -24,15 +24,15 @@ class FakeAndroidBridge {
   int openSettingsCalls = 0;
 
   Map<String, dynamic> _map(TimerStateView view) => <String, dynamic>{
-        'snapshot': view.snapshot.toJson(),
-        'balanceMs': view.balanceMs,
-        'now': <String, dynamic>{
-          'epochMs': view.now.epochMs,
-          'monotonicMs': view.now.monotonicMs,
-          'bootId': view.now.bootId,
-        },
-        'zeroCrossingAlert': view.zeroCrossingAlert,
-      };
+    'snapshot': view.snapshot.toJson(),
+    'balanceMs': view.balanceMs,
+    'now': <String, dynamic>{
+      'epochMs': view.now.epochMs,
+      'monotonicMs': view.now.monotonicMs,
+      'bootId': view.now.bootId,
+    },
+    'zeroCrossingAlert': view.zeroCrossingAlert,
+  };
 
   Future<dynamic> _handle(MethodCall call) async {
     switch (call.method) {
@@ -51,14 +51,22 @@ class FakeAndroidBridge {
         return _map(engine.adjust((args['deltaMs'] as num).toInt()));
       case 'setMultiplier':
         final args = Map<dynamic, dynamic>.from(call.arguments as Map);
-        return _map(engine.setMultiplier(
-            (args['multiplierMicros'] as num).toInt()));
+        return _map(
+          engine.setMultiplier((args['multiplierMicros'] as num).toInt()),
+        );
+      case 'setMode':
+        final args = Map<dynamic, dynamic>.from(call.arguments as Map);
+        return _map(
+          engine.setMode(TimerMode.fromWire(args['mode'] as String?)),
+        );
       case 'setAlertOptions':
         final args = Map<dynamic, dynamic>.from(call.arguments as Map);
-        return _map(engine.setAlertOptions(
-          sound: args['sound'] as bool?,
-          vibration: args['vibration'] as bool?,
-        ));
+        return _map(
+          engine.setAlertOptions(
+            sound: args['sound'] as bool?,
+            vibration: args['vibration'] as bool?,
+          ),
+        );
       case 'permissionStatus':
       case 'requestNotificationPermission':
         return permission;
@@ -98,38 +106,40 @@ class FakeAndroidBridge {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('notification actions update the same persisted state as the UI',
-      () async {
-    final bridge = FakeAndroidBridge();
-    final repo = AndroidTimerRepository();
-    addTearDown(() async {
-      await repo.dispose();
-      await bridge.dispose();
-    });
+  test(
+    'notification actions update the same persisted state as the UI',
+    () async {
+      final bridge = FakeAndroidBridge();
+      final repo = AndroidTimerRepository();
+      addTearDown(() async {
+        await repo.dispose();
+        await bridge.dispose();
+      });
 
-    await repo.adjust(10 * 60000);
-    await repo.start();
-    bridge.clock.advance(const Duration(minutes: 1));
-    expect((await repo.refresh()).balanceMs, 9 * 60000);
+      await repo.adjust(10 * 60000);
+      await repo.start();
+      bridge.clock.advance(const Duration(minutes: 1));
+      expect((await repo.refresh()).balanceMs, 9 * 60000);
 
-    // +5 min from notification.
-    await bridge.notificationAction('ADD_5');
-    expect((await repo.refresh()).balanceMs, 14 * 60000);
+      // +5 min from notification.
+      await bridge.notificationAction('ADD_5');
+      expect((await repo.refresh()).balanceMs, 14 * 60000);
 
-    // −5 min from notification.
-    await bridge.notificationAction('SUB_5');
-    expect((await repo.refresh()).balanceMs, 9 * 60000);
+      // −5 min from notification.
+      await bridge.notificationAction('SUB_5');
+      expect((await repo.refresh()).balanceMs, 9 * 60000);
 
-    // Pause from notification freezes balance.
-    await bridge.notificationAction('PAUSE');
-    bridge.clock.advance(const Duration(hours: 1));
-    expect((await repo.refresh()).balanceMs, 9 * 60000);
+      // Pause from notification freezes balance.
+      await bridge.notificationAction('PAUSE');
+      bridge.clock.advance(const Duration(hours: 1));
+      expect((await repo.refresh()).balanceMs, 9 * 60000);
 
-    // Resume from notification continues counting.
-    await bridge.notificationAction('RESUME');
-    bridge.clock.advance(const Duration(minutes: 1));
-    expect((await repo.refresh()).balanceMs, 8 * 60000);
-  });
+      // Resume from notification continues counting.
+      await bridge.notificationAction('RESUME');
+      bridge.clock.advance(const Duration(minutes: 1));
+      expect((await repo.refresh()).balanceMs, 8 * 60000);
+    },
+  );
 
   test('external state changes propagate to the UI controller', () async {
     final bridge = FakeAndroidBridge();
@@ -173,7 +183,9 @@ void main() {
     await controller.setMultiplier(2000000);
     await controller.start();
 
-    bridge.clock.advance(const Duration(seconds: 6)); // 12 balance-seconds -> −2s
+    bridge.clock.advance(
+      const Duration(seconds: 6),
+    ); // 12 balance-seconds -> −2s
     await bridge.notificationAction('ZERO_ALARM');
     await Future<void>.delayed(Duration.zero);
     expect(controller.balanceMs, -2000);
@@ -219,11 +231,82 @@ void main() {
     });
 
     expect(parseMultiplier('2.5'), 2500000);
-    await expectLater(
-      repo.setMultiplier(999),
-      throwsA(isA<ArgumentError>()),
-    );
+    await expectLater(repo.setMultiplier(999), throwsA(isA<ArgumentError>()));
     await repo.setMultiplier(4000000);
     expect((await repo.refresh()).multiplierMicros, 4000000);
+  });
+
+  test(
+    'mode mapping switches mode, preserves value and keeps running',
+    () async {
+      final bridge = FakeAndroidBridge();
+      final repo = AndroidTimerRepository();
+      addTearDown(() async {
+        await repo.dispose();
+        await bridge.dispose();
+      });
+
+      await repo.adjust(5 * 60000);
+      await repo.start();
+      bridge.clock.advance(const Duration(minutes: 1));
+      expect((await repo.refresh()).balanceMs, 4 * 60000);
+
+      final switched = await repo.setMode(TimerMode.countup);
+      expect(switched.mode, TimerMode.countup);
+      expect(switched.balanceMs, 4 * 60000);
+      expect(switched.isRunning, isTrue);
+      bridge.clock.advance(const Duration(seconds: 30));
+      expect((await repo.refresh()).balanceMs, 4 * 60000 + 30000);
+
+      // Notification actions still update the same persisted state.
+      await bridge.notificationAction('SUB_5');
+      expect((await repo.refresh()).balanceMs, 4 * 60000 + 30000 - 5 * 60000);
+      await bridge.notificationAction('PAUSE');
+      await bridge.notificationAction('RESUME');
+      bridge.clock.advance(const Duration(seconds: 10));
+      expect(
+        (await repo.refresh()).balanceMs,
+        4 * 60000 + 30000 - 5 * 60000 + 10000,
+      );
+    },
+  );
+
+  test('count-up mode does not fire the zero-crossing alarm', () async {
+    final bridge = FakeAndroidBridge();
+    final repo = AndroidTimerRepository();
+    addTearDown(() async {
+      await repo.dispose();
+      await bridge.dispose();
+    });
+
+    await repo.adjust(-10000);
+    await repo.setMode(TimerMode.countup);
+    await repo.start();
+    bridge.clock.advance(const Duration(seconds: 15));
+    await bridge.notificationAction('ZERO_ALARM');
+    final result = await repo.refresh();
+    expect(result.balanceMs, 5000);
+    expect(result.zeroCrossingAlert, isFalse);
+    expect(result.snapshot.zeroAlertArmed, isTrue);
+  });
+
+  test('countdown zero alarm fires once and disarms', () async {
+    final bridge = FakeAndroidBridge();
+    final repo = AndroidTimerRepository();
+    addTearDown(() async {
+      await repo.dispose();
+      await bridge.dispose();
+    });
+
+    await repo.adjust(10000);
+    await repo.start();
+    bridge.clock.advance(const Duration(seconds: 12));
+    final first = await repo.refresh();
+    expect(first.zeroCrossingAlert, isTrue);
+    expect(first.snapshot.zeroAlertArmed, isFalse);
+    bridge.clock.advance(const Duration(seconds: 10));
+    final second = await repo.refresh();
+    expect(second.zeroCrossingAlert, isFalse);
+    expect(second.balanceMs, -12000);
   });
 }

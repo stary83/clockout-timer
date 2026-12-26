@@ -1,10 +1,33 @@
 import 'clock.dart';
 import 'timer_math.dart';
 
+/// Direction of the main timer while running.
+///
+/// [countdown] decreases the value at the selected multiplier and continues
+/// below zero. [countup] increases the value at the selected multiplier.
+/// Switching mode never discards the current value or stops the timer.
+enum TimerMode {
+  countdown('countdown', 'Countdown'),
+  countup('countup', 'Count-up');
+
+  const TimerMode(this.wireName, this.label);
+
+  /// Stable identifier used in persisted JSON and platform channels.
+  final String wireName;
+  final String label;
+
+  static TimerMode fromWire(String? value) {
+    for (final mode in TimerMode.values) {
+      if (mode.wireName == value) return mode;
+    }
+    return TimerMode.countdown;
+  }
+}
+
 /// The complete persisted timer state. All fields are integers or booleans;
 /// [balanceMs] and [multiplierMicros] are never floating point.
 class TimerSnapshot {
- const TimerSnapshot({
+  const TimerSnapshot({
     required this.balanceMs,
     required this.anchorEpochMs,
     this.anchorMonotonicMs,
@@ -14,28 +37,30 @@ class TimerSnapshot {
     required this.zeroAlertArmed,
     this.alertSoundEnabled = true,
     this.alertVibrationEnabled = true,
+    this.mode = TimerMode.countdown,
   });
 
   factory TimerSnapshot.initial() => TimerSnapshot(
-        balanceMs: 0,
-        anchorEpochMs: 0,
-        isRunning: false,
-        multiplierMicros: multiplierScale,
-        zeroAlertArmed: true,
-      );
+    balanceMs: 0,
+    anchorEpochMs: 0,
+    isRunning: false,
+    multiplierMicros: multiplierScale,
+    zeroAlertArmed: true,
+  );
 
   factory TimerSnapshot.fromJson(Map<String, dynamic> json) => TimerSnapshot(
-        balanceMs: (json['balanceMs'] as num).toInt(),
-        anchorEpochMs: (json['anchorEpochMs'] as num).toInt(),
-        anchorMonotonicMs: (json['anchorMonotonicMs'] as num?)?.toInt(),
-        bootId: json['bootId'] as String?,
-        isRunning: json['isRunning'] as bool? ?? false,
-        multiplierMicros: (json['multiplierMicros'] as num?)?.toInt() ??
-            multiplierScale,
-        zeroAlertArmed: json['zeroAlertArmed'] as bool? ?? true,
-        alertSoundEnabled: json['alertSoundEnabled'] as bool? ?? true,
-        alertVibrationEnabled: json['alertVibrationEnabled'] as bool? ?? true,
-      );
+    balanceMs: (json['balanceMs'] as num).toInt(),
+    anchorEpochMs: (json['anchorEpochMs'] as num).toInt(),
+    anchorMonotonicMs: (json['anchorMonotonicMs'] as num?)?.toInt(),
+    bootId: json['bootId'] as String?,
+    isRunning: json['isRunning'] as bool? ?? false,
+    multiplierMicros:
+        (json['multiplierMicros'] as num?)?.toInt() ?? multiplierScale,
+    zeroAlertArmed: json['zeroAlertArmed'] as bool? ?? true,
+    alertSoundEnabled: json['alertSoundEnabled'] as bool? ?? true,
+    alertVibrationEnabled: json['alertVibrationEnabled'] as bool? ?? true,
+    mode: TimerMode.fromWire(json['mode'] as String?),
+  );
 
   final int balanceMs;
   final int anchorEpochMs;
@@ -46,20 +71,20 @@ class TimerSnapshot {
   final bool zeroAlertArmed;
   final bool alertSoundEnabled;
   final bool alertVibrationEnabled;
+  final TimerMode mode;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'balanceMs': balanceMs,
-        'anchorEpochMs': anchorEpochMs,
-        'anchorMonotonicMs': anchorMonotonicMs,
-        'bootId': bootId,
-        'isRunning': isRunning,
-        'multiplierMicros': multiplierMicros,
-        'zeroAlertArmed': zeroAlertArmed,
-        'alertSoundEnabled': alertSoundEnabled,
-        'alertVibrationEnabled': alertVibrationEnabled,
-      };
-
-  bool get isNegative => balanceMs < 0;
+    'balanceMs': balanceMs,
+    'anchorEpochMs': anchorEpochMs,
+    'anchorMonotonicMs': anchorMonotonicMs,
+    'bootId': bootId,
+    'isRunning': isRunning,
+    'multiplierMicros': multiplierMicros,
+    'zeroAlertArmed': zeroAlertArmed,
+    'alertSoundEnabled': alertSoundEnabled,
+    'alertVibrationEnabled': alertVibrationEnabled,
+    'mode': mode.wireName,
+  };
 
   TimerSnapshot copyWith({
     int? balanceMs,
@@ -72,18 +97,21 @@ class TimerSnapshot {
     bool? zeroAlertArmed,
     bool? alertSoundEnabled,
     bool? alertVibrationEnabled,
-  }) =>
-      TimerSnapshot(
-        balanceMs: balanceMs ?? this.balanceMs,
-        anchorEpochMs: anchorEpochMs ?? this.anchorEpochMs,
-        anchorMonotonicMs: clearMonotonic ? null : (anchorMonotonicMs ?? this.anchorMonotonicMs),
-        bootId: bootId ?? this.bootId,
-        isRunning: isRunning ?? this.isRunning,
-        multiplierMicros: multiplierMicros ?? this.multiplierMicros,
-        zeroAlertArmed: zeroAlertArmed ?? this.zeroAlertArmed,
-        alertSoundEnabled: alertSoundEnabled ?? this.alertSoundEnabled,
-        alertVibrationEnabled: alertVibrationEnabled ?? this.alertVibrationEnabled,
-      );
+    TimerMode? mode,
+  }) => TimerSnapshot(
+    balanceMs: balanceMs ?? this.balanceMs,
+    anchorEpochMs: anchorEpochMs ?? this.anchorEpochMs,
+    anchorMonotonicMs: clearMonotonic
+        ? null
+        : (anchorMonotonicMs ?? this.anchorMonotonicMs),
+    bootId: bootId ?? this.bootId,
+    isRunning: isRunning ?? this.isRunning,
+    multiplierMicros: multiplierMicros ?? this.multiplierMicros,
+    zeroAlertArmed: zeroAlertArmed ?? this.zeroAlertArmed,
+    alertSoundEnabled: alertSoundEnabled ?? this.alertSoundEnabled,
+    alertVibrationEnabled: alertVibrationEnabled ?? this.alertVibrationEnabled,
+    mode: mode ?? this.mode,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -96,20 +124,22 @@ class TimerSnapshot {
       other.multiplierMicros == multiplierMicros &&
       other.zeroAlertArmed == zeroAlertArmed &&
       other.alertSoundEnabled == alertSoundEnabled &&
-      other.alertVibrationEnabled == alertVibrationEnabled;
+      other.alertVibrationEnabled == alertVibrationEnabled &&
+      other.mode == mode;
 
   @override
   int get hashCode => Object.hash(
-        balanceMs,
-        anchorEpochMs,
-        anchorMonotonicMs,
-        bootId,
-        isRunning,
-        multiplierMicros,
-        zeroAlertArmed,
-        alertSoundEnabled,
-        alertVibrationEnabled,
-      );
+    balanceMs,
+    anchorEpochMs,
+    anchorMonotonicMs,
+    bootId,
+    isRunning,
+    multiplierMicros,
+    zeroAlertArmed,
+    alertSoundEnabled,
+    alertVibrationEnabled,
+    mode,
+  );
 
   @override
   String toString() => 'TimerSnapshot($toJson)';
@@ -132,8 +162,10 @@ class TimerStateView {
 
   bool get isRunning => snapshot.isRunning;
   int get multiplierMicros => snapshot.multiplierMicros;
+  TimerMode get mode => snapshot.mode;
   String get formattedBalance => formatBalanceMs(balanceMs);
   String get formattedMultiplier => formatMultiplier(multiplierMicros);
+  String get formattedMode => mode.label;
 }
 
 /// Result of a state transition in the pure [TimerEngine].
@@ -157,7 +189,8 @@ int _clampInt64(int value) {
 /// otherwise. Backward jumps are treated as zero elapsed time.
 int elapsedRealMs(TimerSnapshot snapshot, ClockReading now) {
   if (!snapshot.isRunning) return 0;
-  final sameBoot = snapshot.bootId != null &&
+  final sameBoot =
+      snapshot.bootId != null &&
       now.bootId != null &&
       snapshot.bootId == now.bootId;
   if (sameBoot &&
@@ -176,7 +209,10 @@ int computeBalanceMs(TimerSnapshot snapshot, ClockReading now) {
   if (!snapshot.isRunning) return snapshot.balanceMs;
   final elapsed = elapsedRealMs(snapshot, now);
   final delta = elapsedBalanceMs(elapsed, snapshot.multiplierMicros);
-  return _clampInt64(snapshot.balanceMs - delta);
+  return _clampInt64(switch (snapshot.mode) {
+    TimerMode.countdown => snapshot.balanceMs - delta,
+    TimerMode.countup => snapshot.balanceMs + delta,
+  });
 }
 
 /// Settles elapsed time with the *current* settings and re-anchors at [now].
@@ -194,20 +230,15 @@ TimerSnapshot settle(TimerSnapshot snapshot, ClockReading now) {
 /// Pure state machine for timer transitions. Mutations always settle elapsed
 /// time using the old multiplier before applying new settings.
 class TimerEngine {
-  TimerEngine({
-    required this.clock,
-    TimerSnapshot? snapshot,
-  }) : _snapshot = snapshot ?? TimerSnapshot.initial();
+  TimerEngine({required this.clock, TimerSnapshot? snapshot})
+    : _snapshot = snapshot ?? TimerSnapshot.initial();
 
   final TimerClock clock;
   TimerSnapshot _snapshot;
 
   TimerSnapshot get snapshot => _snapshot;
 
-  TimerStateView view([
-    ClockReading? reading,
-    bool zeroCrossingAlert = false,
-  ]) {
+  TimerStateView view([ClockReading? reading, bool zeroCrossingAlert = false]) {
     final now = reading ?? clock.read();
     return TimerStateView(
       snapshot: _snapshot,
@@ -229,72 +260,103 @@ class TimerEngine {
   }
 
   TimerStateView start() => _mutate((settled, now) {
-        if (settled.isRunning) {
-          return TimerTransition(settled);
-        }
-        return TimerTransition(
-          settled.copyWith(
-            isRunning: true,
-            anchorEpochMs: now.epochMs,
-            anchorMonotonicMs: now.monotonicMs,
-            clearMonotonic: now.monotonicMs == null,
-            bootId: now.bootId,
-          ),
-        );
-      });
+    if (settled.isRunning) {
+      return TimerTransition(settled);
+    }
+    return TimerTransition(
+      settled.copyWith(
+        isRunning: true,
+        anchorEpochMs: now.epochMs,
+        anchorMonotonicMs: now.monotonicMs,
+        clearMonotonic: now.monotonicMs == null,
+        bootId: now.bootId,
+      ),
+    );
+  });
 
   TimerStateView pause() => _mutate((settled, now) {
-        if (!settled.isRunning) return TimerTransition(settled);
-        return TimerTransition(settled.copyWith(isRunning: false));
-      });
+    if (!settled.isRunning) return TimerTransition(settled);
+    return TimerTransition(settled.copyWith(isRunning: false));
+  });
 
-  TimerStateView reset() => _mutate((settled, now) => TimerTransition(
-        settled.copyWith(
-          balanceMs: 0,
-          isRunning: false,
-          anchorEpochMs: now.epochMs,
-          anchorMonotonicMs: now.monotonicMs,
-          clearMonotonic: now.monotonicMs == null,
-          bootId: now.bootId,
-          zeroAlertArmed: true,
-        ),
-      ));
+  TimerStateView reset() => _mutate(
+    (settled, now) => TimerTransition(
+      settled.copyWith(
+        balanceMs: 0,
+        isRunning: false,
+        anchorEpochMs: now.epochMs,
+        anchorMonotonicMs: now.monotonicMs,
+        clearMonotonic: now.monotonicMs == null,
+        bootId: now.bootId,
+        zeroAlertArmed: true,
+      ),
+    ),
+  );
 
   /// Adds a positive [deltaMs] or subtracts when negative.
   TimerStateView adjust(int deltaMs) => _mutate((settled, now) {
-        final nextBalance = _clampInt64(settled.balanceMs + deltaMs);
-        final crossed = settled.zeroAlertArmed &&
-            settled.isRunning &&
-            settled.balanceMs > 0 &&
-            nextBalance <= 0;
-        return TimerTransition(
-          settled.copyWith(
-            balanceMs: nextBalance,
-            anchorEpochMs: now.epochMs,
-            anchorMonotonicMs: now.monotonicMs,
-            clearMonotonic: now.monotonicMs == null,
-            bootId: now.bootId,
-            zeroAlertArmed: crossed ? false : (nextBalance > 0 || settled.zeroAlertArmed),
-          ),
-          zeroCrossingAlert: crossed,
-        );
-      });
+    final nextBalance = _clampInt64(settled.balanceMs + deltaMs);
+    final crossed =
+        settled.mode == TimerMode.countdown &&
+        settled.zeroAlertArmed &&
+        settled.isRunning &&
+        settled.balanceMs > 0 &&
+        nextBalance <= 0;
+    return TimerTransition(
+      settled.copyWith(
+        balanceMs: nextBalance,
+        anchorEpochMs: now.epochMs,
+        anchorMonotonicMs: now.monotonicMs,
+        clearMonotonic: now.monotonicMs == null,
+        bootId: now.bootId,
+        zeroAlertArmed: crossed
+            ? false
+            : (nextBalance > 0 || settled.zeroAlertArmed),
+      ),
+      zeroCrossingAlert: crossed,
+    );
+  });
 
   TimerStateView setMultiplier(int multiplierMicros) {
     if (!isValidMultiplierMicros(multiplierMicros)) {
       throw ArgumentError.value(
-          multiplierMicros, 'multiplierMicros', 'Multiplier out of allowed range');
+        multiplierMicros,
+        'multiplierMicros',
+        'Multiplier out of allowed range',
+      );
     }
-    return _mutate((settled, now) => TimerTransition(
-          settled.copyWith(
-            multiplierMicros: multiplierMicros,
-            anchorEpochMs: now.epochMs,
-            anchorMonotonicMs: now.monotonicMs,
-            clearMonotonic: now.monotonicMs == null,
-            bootId: now.bootId,
-          ),
-        ));
+    return _mutate(
+      (settled, now) => TimerTransition(
+        settled.copyWith(
+          multiplierMicros: multiplierMicros,
+          anchorEpochMs: now.epochMs,
+          anchorMonotonicMs: now.monotonicMs,
+          clearMonotonic: now.monotonicMs == null,
+          bootId: now.bootId,
+        ),
+      ),
+    );
   }
+
+  /// Switches between countdown and count-up mode.
+  ///
+  /// Elapsed time is first settled with the old mode, the current value is
+  /// preserved, and the running state is kept, so a running timer continues
+  /// in the new direction from now. Selecting the current mode is a no-op.
+  TimerStateView setMode(TimerMode mode) => _mutate((settled, now) {
+    if (settled.mode == mode) return TimerTransition(settled);
+    final rearmed = settled.balanceMs > 0 || settled.zeroAlertArmed;
+    return TimerTransition(
+      settled.copyWith(
+        mode: mode,
+        anchorEpochMs: now.epochMs,
+        anchorMonotonicMs: now.monotonicMs,
+        clearMonotonic: now.monotonicMs == null,
+        bootId: now.bootId,
+        zeroAlertArmed: rearmed,
+      ),
+    );
+  });
 
   TimerStateView setAlertOptions({bool? sound, bool? vibration}) {
     _snapshot = _snapshot.copyWith(
@@ -309,7 +371,9 @@ class TimerEngine {
   TimerStateView refresh() {
     final now = clock.read();
     final current = computeBalanceMs(_snapshot, now);
-    final crossed = _snapshot.isRunning &&
+    final crossed =
+        _snapshot.mode == TimerMode.countdown &&
+        _snapshot.isRunning &&
         _snapshot.zeroAlertArmed &&
         _snapshot.balanceMs > 0 &&
         current <= 0;

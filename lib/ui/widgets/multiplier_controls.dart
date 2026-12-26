@@ -46,7 +46,9 @@ class MultiplierControls extends StatelessWidget {
             children: <Widget>[
               TextField(
                 controller: controller,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'Multiplier (0.1 to 10)',
                   helperText: 'Up to 3 decimal places, e.g. 1.5',
@@ -57,8 +59,10 @@ class MultiplierControls extends StatelessWidget {
               ),
               if (error.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
-                Text(error,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ],
               const SizedBox(height: 12),
               const Text(
@@ -77,8 +81,9 @@ class MultiplierControls extends StatelessWidget {
               onPressed: () {
                 final parsed = parseMultiplier(controller.text);
                 if (parsed == null) {
-                  setState(() => error =
-                      'Enter a number from 0.1 to 10 with at most 3 decimals.');
+                  setState(
+                    () => error = 'Enter a number from 0.1 to 10 with at most 3 decimals.',
+                  );
                   return;
                 }
                 Navigator.of(dialogContext).pop(parsed);

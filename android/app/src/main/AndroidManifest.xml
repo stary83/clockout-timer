@@ -49,8 +49,7 @@
             <intent-filter>
                 <action android:name="com.example.clockout_timer.ACTION_PAUSE" />
                 <action android:name="com.example.clockout_timer.ACTION_RESUME" />
-                <action android:name="com.example.clockout_timer.ACTION_ADD_5" />
-                <action android:name="com.example.clockout_timer.ACTION_SUB_5" />
+                <action android:name="com.example.clockout_timer.ACTION_TOGGLE_CONCURRENT" />
                 <action android:name="com.example.clockout_timer.ACTION_ZERO_ALARM" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

@@ -6,6 +6,7 @@ import '../domain/timer_state.dart';
 enum NotificationPermissionState {
   granted,
   denied,
+
   /// Notifications are not required or not supported on this OS version.
   notRequired,
 }
@@ -22,6 +23,7 @@ abstract class TimerRepository {
   Future<TimerStateView> reset();
   Future<TimerStateView> adjust(int deltaMs);
   Future<TimerStateView> setMultiplier(int multiplierMicros);
+  Future<TimerStateView> setMode(TimerMode mode);
   Future<TimerStateView> setAlertOptions({bool? sound, bool? vibration});
   Future<TimerStateView> refresh();
 

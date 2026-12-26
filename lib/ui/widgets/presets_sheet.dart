@@ -125,8 +125,10 @@ class _PresetsSheetState extends State<PresetsSheet> {
       },
     );
     if (confirmed == true && mounted) {
+      final navigator = Navigator.of(context, rootNavigator: true);
       await widget.onApplyPreset(preset);
-      Navigator.of(context, rootNavigator: true).pop();
+      if (!mounted) return;
+      navigator.pop();
     }
   }
 
@@ -136,7 +138,8 @@ class _PresetsSheetState extends State<PresetsSheet> {
       builder: (context) => AlertDialog(
         title: const Text('Reset presets?'),
         content: const Text(
-            'This will restore the default preset list and remove any custom presets.'),
+          'This will restore the default preset list and remove any custom presets.',
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -181,15 +184,9 @@ class _PresetsSheetState extends State<PresetsSheet> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    'Presets',
-                    style: theme.textTheme.headlineSmall,
-                  ),
+                  child: Text('Presets', style: theme.textTheme.headlineSmall),
                 ),
-                TextButton(
-                  onPressed: _addPreset,
-                  child: const Text('Add'),
-                ),
+                TextButton(onPressed: _addPreset, child: const Text('Add')),
                 IconButton(
                   icon: const Icon(Icons.restart_alt_rounded),
                   tooltip: 'Reset to default',
@@ -204,9 +201,7 @@ class _PresetsSheetState extends State<PresetsSheet> {
                 child: Center(
                   child: Text(
                     'No custom presets saved.\nTap Add to create one.',
-                    style: TextStyle(
-                      color: Colors.grey,
-                    ),
+                    style: TextStyle(color: Colors.grey),
                   ),
                 ),
               )
@@ -214,7 +209,7 @@ class _PresetsSheetState extends State<PresetsSheet> {
               ReorderableListView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                onReorder: _reorder,
+                onReorderItem: _reorder,
                 buildDefaultDragHandles: false,
                 children: [
                   for (var i = 0; i < _presets.length; i++)
@@ -239,13 +234,12 @@ class _PresetsSheetState extends State<PresetsSheet> {
       child: ListTile(
         leading: Icon(
           isSet ? Icons.timer_off_outlined : Icons.add_circle_outline,
-          color: isSet ? theme.colorScheme.secondary : theme.colorScheme.primary,
+          color: isSet
+              ? theme.colorScheme.secondary
+              : theme.colorScheme.primary,
           size: 28,
         ),
-        title: Text(
-          preset.name,
-          style: theme.textTheme.titleMedium,
-        ),
+        title: Text(preset.name, style: theme.textTheme.titleMedium),
         subtitle: Text(
           '$actionLabel at ${preset.formattedMultiplier}',
           style: theme.textTheme.bodySmall?.copyWith(
@@ -258,15 +252,13 @@ class _PresetsSheetState extends State<PresetsSheet> {
             IconButton(
               icon: const Icon(Icons.edit_outlined, size: 20),
               tooltip: 'Edit',
-              constraints:
-                  const BoxConstraints(minWidth: 48, minHeight: 48),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => _editPreset(preset),
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline, size: 20),
               tooltip: 'Delete',
-              constraints:
-                  const BoxConstraints(minWidth: 48, minHeight: 48),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => _deletePreset(preset),
             ),
             ReorderableDragStartListener(

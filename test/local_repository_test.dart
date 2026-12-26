@@ -41,7 +41,10 @@ void main() {
     clock.advance(const Duration(minutes: 1));
     await repo.pause();
 
-    final afterPause = await LocalTimerRepository(prefs: prefs, clock: clock).load();
+    final afterPause = await LocalTimerRepository(
+      prefs: prefs,
+      clock: clock,
+    ).load();
     expect(afterPause.balanceMs, const Duration(minutes: 4).inMilliseconds);
     expect(afterPause.isRunning, isFalse);
 
@@ -52,7 +55,10 @@ void main() {
     );
 
     await repo.reset();
-    final afterReset = await LocalTimerRepository(prefs: prefs, clock: clock).load();
+    final afterReset = await LocalTimerRepository(
+      prefs: prefs,
+      clock: clock,
+    ).load();
     expect(afterReset.balanceMs, 0);
     expect(afterReset.isRunning, isFalse);
     expect(afterReset.snapshot.zeroAlertArmed, isTrue);
@@ -68,31 +74,39 @@ void main() {
     clock.advance(const Duration(minutes: 2));
 
     clock.reboot(downtime: const Duration(minutes: 3));
-    final restored = await LocalTimerRepository(prefs: prefs, clock: clock).load();
+    final restored = await LocalTimerRepository(
+      prefs: prefs,
+      clock: clock,
+    ).load();
     expect(restored.balanceMs, const Duration(minutes: 5).inMilliseconds);
     expect(restored.isRunning, isTrue);
   });
 
-  test('zero-crossing alert flag is persisted when crossing in background', () async {
-    final clock = FakeClock();
-    final prefs = await SharedPreferences.getInstance();
-    final repo = LocalTimerRepository(prefs: prefs, clock: clock);
+  test(
+    'zero-crossing alert flag is persisted when crossing in background',
+    () async {
+      final clock = FakeClock();
+      final prefs = await SharedPreferences.getInstance();
+      final repo = LocalTimerRepository(prefs: prefs, clock: clock);
 
-    await repo.adjust(const Duration(seconds: 10).inMilliseconds);
-    await repo.start();
-    clock.advance(const Duration(seconds: 15));
+      await repo.adjust(const Duration(seconds: 10).inMilliseconds);
+      await repo.start();
+      clock.advance(const Duration(seconds: 15));
 
-    final result = await repo.refresh();
-    expect(result.zeroCrossingAlert, isTrue);
-    expect(result.balanceMs, -5000);
+      final result = await repo.refresh();
+      expect(result.zeroCrossingAlert, isTrue);
+      expect(result.balanceMs, -5000);
 
-    final raw = prefs.getString(LocalTimerRepository.storageKey)!;
-    final persisted = TimerSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    expect(persisted.zeroAlertArmed, isFalse);
+      final raw = prefs.getString(LocalTimerRepository.storageKey)!;
+      final persisted = TimerSnapshot.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+      expect(persisted.zeroAlertArmed, isFalse);
 
-    // Relaunch and advance: no repeated alert.
-    final relaunched = LocalTimerRepository(prefs: prefs, clock: clock);
-    clock.advance(const Duration(seconds: 30));
-    expect((await relaunched.refresh()).zeroCrossingAlert, isFalse);
-  });
+      // Relaunch and advance: no repeated alert.
+      final relaunched = LocalTimerRepository(prefs: prefs, clock: clock);
+      clock.advance(const Duration(seconds: 30));
+      expect((await relaunched.refresh()).zeroCrossingAlert, isFalse);
+    },
+  );
 }

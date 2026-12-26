@@ -10,8 +10,10 @@ import 'timer_repository.dart';
 /// [TimerEngine] rules as persisted implementations.
 class InMemoryTimerRepository implements TimerRepository {
   InMemoryTimerRepository({TimerClock? clock, TimerSnapshot? snapshot})
-      : _engine = TimerEngine(clock: clock ?? const SystemTimerClock(),
-            snapshot: snapshot);
+    : _engine = TimerEngine(
+        clock: clock ?? const SystemTimerClock(),
+        snapshot: snapshot,
+      );
 
   final TimerEngine _engine;
   final _external = StreamController<TimerStateView>.broadcast();
@@ -36,8 +38,7 @@ class InMemoryTimerRepository implements TimerRepository {
   Future<TimerStateView> reset() async => _engine.reset();
 
   @override
-  Future<TimerStateView> adjust(int deltaMs) async =>
-      _engine.adjust(deltaMs);
+  Future<TimerStateView> adjust(int deltaMs) async => _engine.adjust(deltaMs);
 
   @override
   Future<TimerStateView> setMultiplier(int multiplierMicros) async {
@@ -48,8 +49,13 @@ class InMemoryTimerRepository implements TimerRepository {
   }
 
   @override
-  Future<TimerStateView> setAlertOptions({bool? sound, bool? vibration}) async =>
-      _engine.setAlertOptions(sound: sound, vibration: vibration);
+  Future<TimerStateView> setMode(TimerMode mode) async => _engine.setMode(mode);
+
+  @override
+  Future<TimerStateView> setAlertOptions({
+    bool? sound,
+    bool? vibration,
+  }) async => _engine.setAlertOptions(sound: sound, vibration: vibration);
 
   @override
   Future<TimerStateView> refresh() async => _engine.refresh();

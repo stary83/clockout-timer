@@ -44,7 +44,10 @@ String formatMultiplier(int micros) {
   final units = micros ~/ multiplierScale;
   final fraction = micros % multiplierScale;
   if (fraction == 0) return '$units×';
-  final trimmed = fraction.toString().padLeft(6, '0').replaceFirst(RegExp(r'0+$'), '');
+  final trimmed = fraction
+      .toString()
+      .padLeft(6, '0')
+      .replaceFirst(RegExp(r'0+$'), '');
   return '$units.$trimmed×';
 }
 
@@ -55,9 +58,7 @@ int elapsedBalanceMs(int elapsedRealMs, int multiplierMicros) {
   if (elapsedRealMs <= 0 || multiplierMicros <= 0) return 0;
   final product = BigInt.from(elapsedRealMs) * BigInt.from(multiplierMicros);
   final balanceDelta = product ~/ BigInt.from(multiplierScale);
-  return balanceDelta > BigInt.from(maxInt64)
-      ? maxInt64
-      : balanceDelta.toInt();
+  return balanceDelta > BigInt.from(maxInt64) ? maxInt64 : balanceDelta.toInt();
 }
 
 /// Formats a signed integer millisecond balance as `HH:MM:SS`.
@@ -71,16 +72,10 @@ String formatBalanceMs(int balanceMs) {
   final hours = totalSeconds ~/ 3600;
   final minutes = (totalSeconds % 3600) ~/ 60;
   final seconds = totalSeconds % 60;
-  final digits = '${hours.toString().padLeft(2, '0')}:'
+  final digits =
+      '${hours.toString().padLeft(2, '0')}:'
       '${minutes.toString().padLeft(2, '0')}:'
       '${seconds.toString().padLeft(2, '0')}';
   if (balanceMs < 0) return '−$digits';
   return digits;
-}
-
-/// Short human-readable label for a positive duration preset, e.g. `15 min`.
-String formatPresetLabel(int durationMs) {
-  final minutes = durationMs ~/ 60000;
-  if (minutes >= 60 && minutes % 60 == 0) return '${minutes ~/ 60} hr';
-  return '$minutes min';
 }

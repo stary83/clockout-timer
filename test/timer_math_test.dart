@@ -30,7 +30,11 @@ void main() {
         '.5',
         'NaN',
       ]) {
-        expect(parseMultiplier(value), isNull, reason: 'Should reject "$value"');
+        expect(
+          parseMultiplier(value),
+          isNull,
+          reason: 'Should reject "$value"',
+        );
       }
     });
 

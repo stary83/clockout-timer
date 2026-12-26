@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -24,8 +26,9 @@ object TimerNotifications {
 
   const val ACTION_PAUSE = "com.example.clockout_timer.ACTION_PAUSE"
   const val ACTION_RESUME = "com.example.clockout_timer.ACTION_RESUME"
-  const val ACTION_ADD_5 = "com.example.clockout_timer.ACTION_ADD_5"
-  const val ACTION_SUB_5 = "com.example.clockout_timer.ACTION_SUB_5"
+  const val ACTION_TOGGLE_CONCURRENT =
+    "com.example.clockout_timer.ACTION_TOGGLE_CONCURRENT"
+  const val EXTRA_TIMER_ID = "timerId"
   const val ACTION_ZERO_ALARM = "com.example.clockout_timer.ACTION_ZERO_ALARM"
 
   fun ensureChannels(context: Context) {
@@ -92,16 +95,59 @@ object TimerNotifications {
       if (running) "Pause" else "Resume",
       actionPendingIntent(context, if (running) ACTION_PAUSE else ACTION_RESUME, 1),
     )
-    builder.addAction(
-      R.drawable.ic_action_add,
-      "+5 min",
-      actionPendingIntent(context, ACTION_ADD_5, 2),
+  }
+
+  private fun concurrentTogglePendingIntent(
+    context: Context,
+    timerId: String,
+  ): PendingIntent {
+    val intent = Intent(context, TimerActionReceiver::class.java)
+      .setAction(ACTION_TOGGLE_CONCURRENT)
+      .putExtra(EXTRA_TIMER_ID, timerId)
+    return PendingIntent.getBroadcast(
+      context,
+      timerId.hashCode(),
+      intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
-    builder.addAction(
-      R.drawable.ic_action_subtract,
-      "−5 min",
-      actionPendingIntent(context, ACTION_SUB_5, 3),
+  }
+
+  private fun buildContentView(context: Context, result: TimerStore.Result): RemoteViews {
+    val state = result.state
+    val formatted = TimerStore.formatBalanceMs(result.balanceMs)
+    val rate = TimerStore.formatMultiplier(state.multiplierMicros)
+    val modeLabel = if (state.mode == TimerStore.MODE_COUNTUP) "Count-up" else "Countdown"
+    val stateLabel = if (state.isRunning) "Running" else "Paused"
+    val views = RemoteViews(context.packageName, R.layout.notification_timer)
+    views.setTextViewText(R.id.notification_timer_value, formatted)
+    views.setTextViewText(
+      R.id.notification_timer_status,
+      "$modeLabel · $stateLabel · $rate",
     )
+    val timers = ConcurrentStore.list(context)
+    if (timers.isEmpty()) {
+      views.setViewVisibility(R.id.notification_concurrent_title, View.GONE)
+    } else {
+      views.setViewVisibility(R.id.notification_concurrent_title, View.VISIBLE)
+      for (timer in timers.take(5)) {
+        val row = RemoteViews(context.packageName, R.layout.notification_concurrent_row)
+        row.setTextViewText(R.id.notification_concurrent_name, timer.name)
+        row.setTextViewText(
+          R.id.notification_concurrent_time,
+          TimerStore.formatBalanceMs(ConcurrentStore.computeElapsedMs(timer, result.now)),
+        )
+        row.setTextViewText(
+          R.id.notification_concurrent_toggle,
+          if (timer.enabled) "On" else "Off",
+        )
+        row.setOnClickPendingIntent(
+          R.id.notification_concurrent_toggle,
+          concurrentTogglePendingIntent(context, timer.id),
+        )
+        views.addView(R.id.notification_concurrent_container, row)
+      }
+    }
+    return views
   }
 
   fun buildOngoing(context: Context, result: TimerStore.Result): NotificationCompat.Builder {
@@ -109,16 +155,17 @@ object TimerNotifications {
     val state = result.state
     val formatted = TimerStore.formatBalanceMs(result.balanceMs)
     val rate = TimerStore.formatMultiplier(state.multiplierMicros)
+    val modeLabel = if (state.mode == TimerStore.MODE_COUNTUP) "Count-up" else "Countdown"
+    val stateLabel = if (state.isRunning) "Running" else "Paused"
+    val content = buildContentView(context, result)
+    val bigContent = buildContentView(context, result)
     val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
       .setSmallIcon(R.drawable.ic_stat_timer)
       .setContentTitle(formatted)
-      .setContentText(if (state.isRunning) "Running · $rate" else "Paused · $rate")
-      .setStyle(
-        NotificationCompat.BigTextStyle().bigText(
-          "Balance $formatted · Rate $rate · " +
-            if (state.isRunning) "Running" else "Paused",
-        ),
-      )
+      .setContentText("$modeLabel · $stateLabel · $rate")
+      .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+      .setCustomContentView(content)
+      .setCustomBigContentView(bigContent)
       .setContentIntent(openAppPendingIntent(context))
       .setOngoing(state.isRunning)
       .setOnlyAlertOnce(true)

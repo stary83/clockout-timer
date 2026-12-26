@@ -12,7 +12,7 @@ import 'alert_notifier.dart';
 /// notifications; vibration is governed by system settings.
 class AppleAlertNotifier implements AlertNotifier {
   AppleAlertNotifier({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int zeroCrossingAlertId = 2002;
   final FlutterLocalNotificationsPlugin _plugin;
@@ -31,7 +31,9 @@ class AppleAlertNotifier implements AlertNotifier {
 
   Future<NotificationPermissionState> permissionStatus() async {
     final options = await _plugin
-        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >()
         ?.checkPermissions();
     if (options == null) return NotificationPermissionState.notRequired;
     return options.isAlertEnabled
@@ -40,9 +42,13 @@ class AppleAlertNotifier implements AlertNotifier {
   }
 
   Future<NotificationPermissionState> requestPermission() async {
-    final granted = await _plugin
-        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
-        ?.requestPermissions(alert: true, sound: true) ?? false;
+    final granted =
+        await _plugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >()
+            ?.requestPermissions(alert: true, sound: true) ??
+        false;
     return granted
         ? NotificationPermissionState.granted
         : NotificationPermissionState.denied;
@@ -50,7 +56,9 @@ class AppleAlertNotifier implements AlertNotifier {
 
   Future<void> openSettings() async {
     await _plugin
-        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >()
         ?.openAppNotificationSettings();
   }
 

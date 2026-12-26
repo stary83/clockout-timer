@@ -20,7 +20,7 @@ class SettingsSheet extends StatelessWidget {
   final TimerSnapshot snapshot;
   final NotificationPermissionState permissionState;
   final Future<void> Function({bool? sound, bool? vibration})
-      onAlertOptionsChanged;
+  onAlertOptionsChanged;
   final Future<void> Function() onOpenNotificationSettings;
   final Future<void> Function() onRequestPermission;
   final AppThemeMode currentThemeMode;
@@ -54,27 +54,26 @@ class SettingsSheet extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              Text('Alerts & notifications',
-                  style: theme.textTheme.headlineSmall),
+              Text(
+                'Alerts & notifications',
+                style: theme.textTheme.headlineSmall,
+              ),
               const SizedBox(height: 16),
               SwitchListTile(
                 title: const Text('Zero-crossing alert sound'),
-                subtitle:
-                    const Text('Play a sound when passing below zero'),
+                subtitle: const Text('Play a sound when passing below zero'),
                 value: snapshot.alertSoundEnabled,
-                onChanged: (value) =>
-                    onAlertOptionsChanged(sound: value),
+                onChanged: (value) => onAlertOptionsChanged(sound: value),
               ),
               SwitchListTile(
                 title: const Text('Zero-crossing alert vibration'),
-                subtitle:
-                    const Text('Vibrate when passing below zero'),
+                subtitle: const Text('Vibrate when passing below zero'),
                 value: snapshot.alertVibrationEnabled,
-                onChanged: (value) =>
-                    onAlertOptionsChanged(vibration: value),
+                onChanged: (value) => onAlertOptionsChanged(vibration: value),
               ),
               const Divider(),
-              if (permissionState == NotificationPermissionState.denied) ...<Widget>[
+              if (permissionState ==
+                  NotificationPermissionState.denied) ...<Widget>[
                 Text(
                   'Notifications are turned off. Ongoing timer controls and '
                   'zero-crossing alerts may be unavailable until you enable '
@@ -105,9 +104,9 @@ class SettingsSheet extends StatelessWidget {
                 Text(
                   permissionState == NotificationPermissionState.granted
                       ? 'Notifications are enabled for ongoing timer controls '
-                          'and zero-crossing alerts.'
+                            'and zero-crossing alerts.'
                       : 'Your device does not require a notification permission '
-                          'prompt for this app.',
+                            'prompt for this app.',
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 12),

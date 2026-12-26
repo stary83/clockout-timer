@@ -9,14 +9,14 @@ String _presetLabel(int minutes) =>
 
 /// Add/subtract presets and a custom duration dialog.
 class AdjustmentControls extends StatelessWidget {
-  const AdjustmentControls({
-    super.key,
-    required this.onAdjust,
-  });
+  const AdjustmentControls({super.key, required this.onAdjust});
 
   final Future<void> Function(int deltaMs) onAdjust;
 
-  Future<void> _openCustomDialog(BuildContext context, {required bool add}) async {
+  Future<void> _openCustomDialog(
+    BuildContext context, {
+    required bool add,
+  }) async {
     final hoursController = TextEditingController();
     final minutesController = TextEditingController();
     final secondsController = TextEditingController();
@@ -91,16 +91,13 @@ class AdjustmentControls extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () {
-              final hours =
-                  int.tryParse(hoursController.text.trim()) ?? 0;
-              final minutes =
-                  int.tryParse(minutesController.text.trim()) ?? 0;
+              final hours = int.tryParse(hoursController.text.trim()) ?? 0;
+              final minutes = int.tryParse(minutesController.text.trim()) ?? 0;
               final seconds = int.tryParse(secondsController.text.trim()) ?? 0;
               if (hours > 99 || minutes > 59 || seconds > 59) {
                 error = 'Use 0–99 hours, 0–59 minutes and 0–59 seconds.';
               } else {
-                final totalMs =
-                    (hours * 3600 + minutes * 60 + seconds) * 1000;
+                final totalMs = (hours * 3600 + minutes * 60 + seconds) * 1000;
                 if (totalMs <= 0) {
                   error = 'Enter a duration greater than zero.';
                 } else {
