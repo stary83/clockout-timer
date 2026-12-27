@@ -6,6 +6,8 @@ import 'data/platform_components.dart';
 import 'data/preset_repository.dart';
 import 'state/concurrent_timers_controller.dart';
 import 'state/timer_controller.dart';
+import 'theme/app_palette.dart';
+import 'theme/app_theme.dart';
 import 'ui/timer_screen.dart';
 
 Future<void> main() async {
@@ -47,11 +49,36 @@ class ClockoutTimerApp extends StatefulWidget {
 
 class _ClockoutTimerAppState extends State<ClockoutTimerApp> {
   late AppThemeMode _themeMode;
+  late AppPalette _palette;
+  late AppVisualStyle _visualStyle;
 
   @override
   void initState() {
     super.initState();
     _themeMode = widget.appearanceRepository.themeMode;
+    _palette = widget.appearanceRepository.palette;
+    _visualStyle = widget.appearanceRepository.visualStyle;
+  }
+
+  void _setThemeMode(AppThemeMode mode) {
+    setState(() {
+      _themeMode = mode;
+      widget.appearanceRepository.setThemeMode(mode);
+    });
+  }
+
+  void _setPalette(AppPalette palette) {
+    setState(() {
+      _palette = palette;
+      widget.appearanceRepository.setPalette(palette);
+    });
+  }
+
+  void _setVisualStyle(AppVisualStyle style) {
+    setState(() {
+      _visualStyle = style;
+      widget.appearanceRepository.setVisualStyle(style);
+    });
   }
 
   @override
@@ -60,16 +87,15 @@ class _ClockoutTimerAppState extends State<ClockoutTimerApp> {
       title: 'Clockout Timer',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode.toThemeMode(),
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+      theme: buildAppTheme(
+        palette: _palette,
+        brightness: Brightness.light,
+        style: _visualStyle,
       ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
-          brightness: Brightness.dark,
-        ),
+      darkTheme: buildAppTheme(
+        palette: _palette,
+        brightness: Brightness.dark,
+        style: _visualStyle,
       ),
       home: Builder(
         builder: (context) => TimerScreen(
@@ -77,12 +103,9 @@ class _ClockoutTimerAppState extends State<ClockoutTimerApp> {
           concurrentController: widget.concurrentController,
           appearanceRepository: widget.appearanceRepository,
           presetRepository: widget.presetRepository,
-          onThemeChanged: (mode) {
-            setState(() {
-              _themeMode = mode;
-              widget.appearanceRepository.setThemeMode(mode);
-            });
-          },
+          onThemeChanged: _setThemeMode,
+          onPaletteChanged: _setPalette,
+          onVisualStyleChanged: _setVisualStyle,
         ),
       ),
     );

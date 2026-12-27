@@ -7,6 +7,8 @@ import '../data/timer_repository.dart';
 import '../domain/timer_math.dart';
 import '../state/concurrent_timers_controller.dart';
 import '../state/timer_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
 import 'widgets/adjustment_controls.dart';
 import 'widgets/balance_display.dart';
 import 'widgets/concurrent_timers_panel.dart';
@@ -23,6 +25,8 @@ class TimerScreen extends StatefulWidget {
     required this.appearanceRepository,
     required this.presetRepository,
     required this.onThemeChanged,
+    required this.onPaletteChanged,
+    required this.onVisualStyleChanged,
   });
 
   final TimerController controller;
@@ -30,6 +34,8 @@ class TimerScreen extends StatefulWidget {
   final LocalAppearanceRepository appearanceRepository;
   final PresetRepository presetRepository;
   final void Function(AppThemeMode mode) onThemeChanged;
+  final void Function(AppPalette palette) onPaletteChanged;
+  final void Function(AppVisualStyle style) onVisualStyleChanged;
 
   @override
   State<TimerScreen> createState() => _TimerScreenState();
@@ -102,6 +108,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
 
   Future<void> _openSettings(TimerController controller) async {
     var currentThemeMode = widget.appearanceRepository.themeMode;
+    var currentPalette = widget.appearanceRepository.palette;
+    var currentVisualStyle = widget.appearanceRepository.visualStyle;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -118,6 +126,16 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
             onThemeChanged: (mode) {
               setSheetState(() => currentThemeMode = mode);
               widget.onThemeChanged(mode);
+            },
+            currentPalette: currentPalette,
+            onPaletteChanged: (palette) {
+              setSheetState(() => currentPalette = palette);
+              widget.onPaletteChanged(palette);
+            },
+            currentVisualStyle: currentVisualStyle,
+            onVisualStyleChanged: (style) {
+              setSheetState(() => currentVisualStyle = style);
+              widget.onVisualStyleChanged(style);
             },
           ),
         ),

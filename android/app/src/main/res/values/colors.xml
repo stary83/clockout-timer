@@ -1,0 +1,10 @@
+<resources>
+    <!-- Notification custom view colors for light notification surfaces. -->
+    <color name="notification_text_primary">#FF1C1B1F</color>
+    <color name="notification_text_secondary">#FF49454F</color>
+    <color name="notification_divider">#FFD9D9DE</color>
+    <color name="notification_toggle_track_on">#FF00796B</color>
+    <color name="notification_toggle_track_off">#FFB7BFBD</color>
+    <color name="notification_toggle_track_off_stroke">#FF7F8886</color>
+    <color name="notification_toggle_thumb">#FFFFFFFF</color>
+</resources>

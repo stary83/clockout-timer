@@ -196,12 +196,15 @@ class _PresetsSheetState extends State<PresetsSheet> {
             ),
             const SizedBox(height: 8),
             if (_presets.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
                   child: Text(
                     'No custom presets saved.\nTap Add to create one.',
-                    style: TextStyle(color: Colors.grey),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               )

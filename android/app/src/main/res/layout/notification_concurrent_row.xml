@@ -2,6 +2,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
+    android:minHeight="36dp"
     android:orientation="horizontal"
     android:paddingTop="3dp"
     android:paddingBottom="3dp">
@@ -12,32 +13,63 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:includeFontPadding="false"
         android:maxLines="1"
-        android:textColor="?android:attr/textColorPrimary"
+        android:textColor="@color/notification_text_primary"
         android:textSize="14sp" />
 
     <TextView
         android:id="@+id/notification_concurrent_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="8dp"
-        android:layout_marginRight="8dp"
+        android:layout_marginLeft="10dp"
+        android:layout_marginRight="10dp"
         android:fontFeatureSettings="tnum"
-        android:textColor="?android:attr/textColorSecondary"
+        android:gravity="center_vertical"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/notification_text_secondary"
         android:textSize="13sp" />
 
-    <TextView
-        android:id="@+id/notification_concurrent_toggle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:background="@android:drawable/btn_default_small"
-        android:clickable="true"
-        android:focusable="true"
-        android:paddingLeft="12dp"
-        android:paddingTop="4dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="4dp"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="12sp" />
+    <FrameLayout
+        android:layout_width="54dp"
+        android:layout_height="30dp">
+
+        <FrameLayout
+            android:id="@+id/notification_concurrent_toggle_on"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/notification_toggle_track_on"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_margin="4dp"
+                android:contentDescription="@null"
+                android:src="@drawable/notification_toggle_thumb" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/notification_concurrent_toggle_off"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/notification_toggle_track_off"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_margin="4dp"
+                android:contentDescription="@null"
+                android:src="@drawable/notification_toggle_thumb" />
+        </FrameLayout>
+
+    </FrameLayout>
 
 </LinearLayout>

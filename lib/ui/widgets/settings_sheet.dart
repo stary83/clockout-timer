@@ -3,8 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/appearance_store.dart';
 import '../../data/timer_repository.dart';
 import '../../domain/timer_state.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import 'theme_preview.dart';
 
-/// Alert and notification settings sheet with appearance options.
+/// Alert and notification settings sheet with the full appearance controls:
+/// theme mode, color palette previews and visual style.
 class SettingsSheet extends StatelessWidget {
   const SettingsSheet({
     super.key,
@@ -15,6 +19,10 @@ class SettingsSheet extends StatelessWidget {
     required this.onRequestPermission,
     required this.currentThemeMode,
     required this.onThemeChanged,
+    required this.currentPalette,
+    required this.onPaletteChanged,
+    required this.currentVisualStyle,
+    required this.onVisualStyleChanged,
   });
 
   final TimerSnapshot snapshot;
@@ -25,6 +33,10 @@ class SettingsSheet extends StatelessWidget {
   final Future<void> Function() onRequestPermission;
   final AppThemeMode currentThemeMode;
   final void Function(AppThemeMode mode) onThemeChanged;
+  final AppPalette currentPalette;
+  final void Function(AppPalette palette) onPaletteChanged;
+  final AppVisualStyle currentVisualStyle;
+  final void Function(AppVisualStyle style) onVisualStyleChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +59,7 @@ class SettingsSheet extends StatelessWidget {
                 children: <Widget>[
                   for (final mode in AppThemeMode.values)
                     ChoiceChip(
+                      key: ValueKey<String>('theme-mode-${mode.name}'),
                       label: Text(mode.label),
                       selected: currentThemeMode == mode,
                       onSelected: (_) => onThemeChanged(mode),
@@ -54,6 +67,84 @@ class SettingsSheet extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      'Color palette',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  Text(
+                    currentPalette.label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 136,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      for (final palette in AppPalette.values) ...<Widget>[
+                        ThemePaletteCard(
+                          key: ValueKey<String>('theme-palette-${palette.id}'),
+                          palette: palette,
+                          selected: currentPalette == palette,
+                          brightness: theme.brightness,
+                          visualStyle: currentVisualStyle,
+                          onTap: () => onPaletteChanged(palette),
+                        ),
+                        if (palette != AppPalette.values.last)
+                          const SizedBox(width: 10),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: Text(
+                  currentPalette.description,
+                  key: ValueKey<String>(
+                    'palette-description-${currentPalette.id}',
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Design style', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final style in AppVisualStyle.values)
+                    ChoiceChip(
+                      key: ValueKey<String>('design-style-${style.id}'),
+                      label: Text(style.label),
+                      selected: currentVisualStyle == style,
+                      onSelected: (_) => onVisualStyleChanged(style),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                currentVisualStyle.description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
               Text(
                 'Alerts & notifications',
                 style: theme.textTheme.headlineSmall,

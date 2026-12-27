@@ -112,40 +112,67 @@ object TimerNotifications {
     )
   }
 
-  private fun buildContentView(context: Context, result: TimerStore.Result): RemoteViews {
+  /**
+   * Collapsed and expanded notifications use separate layouts. The collapsed
+   * layout is short enough for the system's compact content area, while the
+   * expanded layout adds a divider and the concurrent timer controls. The
+   * timer value uses a single line with auto-sizing, so large system font
+   * scales and long values shrink instead of overlapping or clipping.
+   */
+  private fun buildContentView(
+    context: Context,
+    result: TimerStore.Result,
+    expanded: Boolean,
+  ): RemoteViews {
     val state = result.state
     val formatted = TimerStore.formatBalanceMs(result.balanceMs)
     val rate = TimerStore.formatMultiplier(state.multiplierMicros)
     val modeLabel = if (state.mode == TimerStore.MODE_COUNTUP) "Count-up" else "Countdown"
     val stateLabel = if (state.isRunning) "Running" else "Paused"
-    val views = RemoteViews(context.packageName, R.layout.notification_timer)
+    val layout = if (expanded) R.layout.notification_timer
+      else R.layout.notification_timer_collapsed
+    val views = RemoteViews(context.packageName, layout)
     views.setTextViewText(R.id.notification_timer_value, formatted)
     views.setTextViewText(
       R.id.notification_timer_status,
       "$modeLabel · $stateLabel · $rate",
     )
-    val timers = ConcurrentStore.list(context)
+    if (!expanded) return views
+
+    val timers = ConcurrentStore.list(context).take(5)
     if (timers.isEmpty()) {
+      views.setViewVisibility(R.id.notification_concurrent_divider, View.GONE)
       views.setViewVisibility(R.id.notification_concurrent_title, View.GONE)
-    } else {
-      views.setViewVisibility(R.id.notification_concurrent_title, View.VISIBLE)
-      for (timer in timers.take(5)) {
-        val row = RemoteViews(context.packageName, R.layout.notification_concurrent_row)
-        row.setTextViewText(R.id.notification_concurrent_name, timer.name)
-        row.setTextViewText(
-          R.id.notification_concurrent_time,
-          TimerStore.formatBalanceMs(ConcurrentStore.computeElapsedMs(timer, result.now)),
-        )
-        row.setTextViewText(
-          R.id.notification_concurrent_toggle,
-          if (timer.enabled) "On" else "Off",
-        )
-        row.setOnClickPendingIntent(
-          R.id.notification_concurrent_toggle,
-          concurrentTogglePendingIntent(context, timer.id),
-        )
-        views.addView(R.id.notification_concurrent_container, row)
-      }
+      return views
+    }
+    views.setViewVisibility(R.id.notification_concurrent_divider, View.VISIBLE)
+    views.setViewVisibility(R.id.notification_concurrent_title, View.VISIBLE)
+    for (timer in timers) {
+      val row = RemoteViews(context.packageName, R.layout.notification_concurrent_row)
+      row.setTextViewText(R.id.notification_concurrent_name, timer.name)
+      row.setTextViewText(
+        R.id.notification_concurrent_time,
+        TimerStore.formatBalanceMs(ConcurrentStore.computeElapsedMs(timer, result.now)),
+      )
+      // Two pre-styled switch states are shown/hidden instead of changing a
+      // background dynamically. RemoteViews supports visibility reliably on
+      // every Android version, and the switch look matches the app toggle.
+      row.setViewVisibility(
+        R.id.notification_concurrent_toggle_on,
+        if (timer.enabled) View.VISIBLE else View.GONE,
+      )
+      row.setViewVisibility(
+        R.id.notification_concurrent_toggle_off,
+        if (timer.enabled) View.GONE else View.VISIBLE,
+      )
+      val description =
+        "${timer.name}: ${if (timer.enabled) "on" else "off"}. Tap to toggle."
+      val toggleIntent = concurrentTogglePendingIntent(context, timer.id)
+      row.setOnClickPendingIntent(R.id.notification_concurrent_toggle_on, toggleIntent)
+      row.setOnClickPendingIntent(R.id.notification_concurrent_toggle_off, toggleIntent)
+      row.setContentDescription(R.id.notification_concurrent_toggle_on, description)
+      row.setContentDescription(R.id.notification_concurrent_toggle_off, description)
+      views.addView(R.id.notification_concurrent_container, row)
     }
     return views
   }
@@ -157,8 +184,8 @@ object TimerNotifications {
     val rate = TimerStore.formatMultiplier(state.multiplierMicros)
     val modeLabel = if (state.mode == TimerStore.MODE_COUNTUP) "Count-up" else "Countdown"
     val stateLabel = if (state.isRunning) "Running" else "Paused"
-    val content = buildContentView(context, result)
-    val bigContent = buildContentView(context, result)
+    val content = buildContentView(context, result, expanded = false)
+    val bigContent = buildContentView(context, result, expanded = true)
     val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
       .setSmallIcon(R.drawable.ic_stat_timer)
       .setContentTitle(formatted)

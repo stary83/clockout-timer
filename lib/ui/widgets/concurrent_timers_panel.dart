@@ -33,11 +33,13 @@ class ConcurrentTimersPanel extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Turn a timer on to make it start and stop with the main '
                 'timer. Concurrent timers count up at 1× and do not use the '
                 'main timer mode or rate.',
-                style: TextStyle(fontSize: 13),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               if (error.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),

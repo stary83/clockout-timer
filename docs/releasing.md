@@ -1,154 +1,151 @@
 # Release Guide
 
-This guide covers CI, signed Android builds, GitHub Releases, and the manual
-steps that only you can do. Commands are written as instructions for you to run
-when you choose. Nothing here pushes tags, creates a public release, or submits
-to Google Play automatically.
+This guide covers the automated GitHub Release workflow, Android signing,
+versioning and the manual steps only you can do. Commands are for you to run
+when you choose. Nothing here pushes a tag, creates a release or submits to
+Google Play unless you run it.
 
-For local setup, manual command line builds without Android Studio, debug
-builds, and how to download a release APK from GitHub Actions, see
-[building.md](building.md).
+For local setup and manual builds, see [building.md](building.md).
 
-## 1. Current state (what is already configured)
+## 1. How releases work
 
-- Default branch: `main`.
-- CI workflow: `.github/workflows/ci.yml`. Runs on pull requests and pushes to
-  `main`/`master`. It checks formatting (`dart format --output=none
-  --set-exit-if-changed lib test`), runs `flutter analyze` and `flutter test`,
-  builds a debug APK (`flutter build apk --debug`) and uploads it as an
-  artifact. The job token is read-only (`contents: read`).
-- Release workflow: `.github/workflows/release.yml`. Runs on version tags
-  `v*.*.*` and on manual dispatch. It validates the tag/version against
-  `pubspec.yaml`, runs format/analyze/test, builds the release APK and AAB,
-  and creates the GitHub Release only after those steps pass.
-- Flutter is pinned to `3.50.4` (Dart 3.14.4), which matches the project SDK
-  constraint `^3.14.4`. Third-party actions are pinned to full commit SHAs with
-  version comments.
-- Android signing in `android/app/build.gradle.kts`:
-  - Before this release setup, the release build type always used the Android
-    debug signing key (`signingConfigs.getByName("debug")`). A debug-signed
-    `flutter build apk --release` therefore worked locally but was **not**
-    production-signed.
-  - Now Gradle looks for release signing values in environment variables
-    (`RELEASE_KEYSTORE_PATH`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`,
-    `RELEASE_KEY_PASSWORD`) and then in an untracked `android/key.properties`
-    file. If all four are present, the `release` signing config is used.
-  - If they are missing, local release builds still fall back to the debug key
-    so development is not blocked. The release workflow **fails before
-    building** on a tag push unless all four secrets exist, so a tag never
-    publishes a debug-signed build as a production release.
-  - A manual dispatch without secrets is allowed only as a clearly labeled
-    **draft** release whose artifacts are named `DEBUG-SIGNED` and whose body
-    says they are not production-ready.
-- No keystore, password, token, or `key.properties` is committed.
-  `.gitignore` excludes `/android/key.properties`, `*.jks`, `*.keystore`,
-  `*.p12`.
-- No GitHub repository is assumed to exist, and Actions are not assumed to be
-  enabled.
+- **CI** (`.github/workflows/ci.yml`) runs on pull requests and pushes to
+  `main`/`master`. It checks formatting, runs `flutter analyze` and
+  `flutter test`, builds a debug APK and uploads it as `debug-apk` (7 days).
+  It has read-only repository permission.
+- **Release** (`.github/workflows/release.yml`) runs when you push a tag that
+  matches `vMAJOR.MINOR.PATCH` (for example `v1.0.0`), or when you start it
+  manually from **Actions → Release → Run workflow**.
+- A tag push creates a **published** release only if all verification,
+  signing and build steps pass. A manual run always creates or updates a
+  **draft** release.
+- Workflow permissions are least privilege: the workflow default is
+  `contents: read`; only the final `publish` job gets `contents: write` to
+  create the release with the built-in `GITHUB_TOKEN`. No personal access
+  token is needed.
+- Pinned tools/actions match CI: Flutter `3.50.4`, Java 17 (Temurin), and
+  third-party actions pinned to full commit SHAs.
 
-## 1.1 Push checklist (run locally before you push)
+### Release jobs
 
-These commands are for you to run. They do not push anything until you run the
-final `git push`.
+1. **`verify`** (read-only)
+   - Checks `pubspec.yaml` version format `MAJOR.MINOR.PATCH+BUILD`.
+   - On a tag push, requires the tag to equal `v` + the version before `+`.
+   - Blocks duplicate releases: any existing release for the tag fails a tag
+     push; a manual run is blocked if a published release already exists, but
+     may update an existing draft.
+   - Runs `dart format --output=none --set-exit-if-changed lib test`,
+     `flutter analyze` and `flutter test`. A failure stops the run before
+     building.
+2. **`build`** (read-only)
+   - Checks the four signing secrets. A tag push stops here if any secret is
+     missing, so a debug-signed build is never published as production.
+   - Decodes the keystore to a temporary runner file and verifies it with
+     `keytool` (wrong password or alias fails early).
+   - Builds the universal APK, per-ABI split APKs and the AAB with
+     `flutter build`.
+   - Renames files with the app name, version and CPU type.
+   - Verifies every APK with `apksigner verify --print-certs`: all APKs must
+     use the same signing certificate; a signed build must not use
+     `CN=Android Debug`.
+   - Checks the universal APK's `versionName` and that it contains both
+     `arm64-v8a` and `armeabi-v7a` with `aapt2 dump badging`.
+   - Checks the AAB certificate with `keytool -printcert -jarfile` on signed
+     builds.
+   - Writes `ClockoutTimer-<version>-SHA256SUMS.txt`, uploads the artifacts
+     and deletes the temporary keystore and certificate dumps.
+3. **`publish`** (`contents: write`, only after verify and build pass)
+   - Downloads the artifacts.
+   - Calls GitHub's `releases/generate-notes` API for the tag, then prepends a
+     download table to the generated notes. The notes describe changes since
+     the previous release; on the first release they describe the full
+     history.
+   - Creates or updates the GitHub Release, attaches every file in `dist/`,
+     and marks manual runs as drafts.
+
+## 2. Release assets
+
+For `pubspec.yaml` version `1.2.3+4` and tag `v1.2.3`:
+
+| File | Purpose |
+| --- | --- |
+| `ClockoutTimer-1.2.3-universal.apk` | One APK for every supported CPU type (arm64-v8a, armeabi-v7a, x86_64). Best default for direct install. |
+| `ClockoutTimer-1.2.3-arm64-v8a.apk` | Smaller APK for most modern phones (64-bit ARM). |
+| `ClockoutTimer-1.2.3-armeabi-v7a.apk` | Smaller APK for older 32-bit ARM phones. |
+| `ClockoutTimer-1.2.3-x86_64.apk` | APK for emulators, Chromebooks and Intel devices. |
+| `ClockoutTimer-1.2.3-release.aab` | Android App Bundle for Google Play Console. Not directly installable. |
+| `ClockoutTimer-1.2.3-SHA256SUMS.txt` | SHA-256 checksums for all five files above. |
+
+All APKs are signed with the same key. Install only one APK variant per
+device. Users can verify downloads in the folder where they saved them:
 
 ```bash
-flutter pub get
-dart format lib test
-dart format --output=none --set-exit-if-changed lib test
-flutter analyze
-flutter test
-flutter build apk --debug
-git status --short
+sha256sum -c ClockoutTimer-1.2.3-SHA256SUMS.txt
 ```
 
-Confirm before committing:
+GitHub also shows a SHA-256 digest for each release asset on the Releases
+page.
 
-- `git status --short` does not list `android/key.properties`, any `.jks`,
-  `.keystore` or `.p12` file, `android/local.properties`, or build output such
-  as `build/` or `android/build/`.
-- No signing password, keystore base64 text, or token is in any tracked file.
-- The version in `pubspec.yaml` is the version you want on GitHub (the release
-  workflow checks `v<version>` tags against it).
+For a manual run without signing secrets, every APK/AAB name gets a
+`-DEBUG-SIGNED` suffix, for example
+`ClockoutTimer-1.2.3-universal-DEBUG-SIGNED.apk`, and the release body starts
+with a warning that it is a draft test build.
 
-Then commit and push to your repository:
+## 3. One-time setup
 
-```bash
-git add -A
-git commit -m "Add count-up mode, concurrent timers and notification controls"
-git push -u origin main
-```
-
-A push to `main` starts the **CI** workflow. Open the repository **Actions**
-tab to see the format, analyze, test and debug APK steps. The **Release**
-workflow only runs for `v*.*.*` tags or manual dispatch (see section 4).
-
-## 2. One-time setup checklist (GitHub website and local Git)
-
-1. **Create a GitHub repository** (if you have not already):
-   - GitHub → **New repository** → choose the owner and name → create it
-     without adding a README or `.gitignore` (this project already has them).
-2. **Connect and push the local repository** (only when you choose):
+1. **Create and push the repository** (if you have not already):
    ```bash
-   git remote add origin https://github.com/<your-account>/<repo>.git
+   git remote add origin https://github.com/stary83/clockout-timer.git
    git branch -M main
    git push -u origin main
    ```
-3. **Confirm GitHub Actions is enabled**:
-   - Open the repository → **Actions** tab. If prompted, click
-     **I understand my workflows, go ahead and enable them**.
-   - If you use an organization, check that organization policy allows
-     Actions and the third-party actions used below: `actions/checkout`,
+2. **Enable GitHub Actions**:
+   - Repository → **Actions**. If prompted, accept enabling workflows.
+   - Organization policies must allow the actions used: `actions/checkout`,
      `actions/setup-java`, `subosito/flutter-action`,
      `actions/upload-artifact`, `actions/download-artifact`,
      `softprops/action-gh-release`.
-4. **Check workflow permissions**:
-   - Repository → **Settings** → **Actions** → **General** →
-     **Workflow permissions**.
-   - The workflows declare least privilege themselves: the default is
-     `contents: read`, and only the `publish` job in `release.yml` requests
-     `contents: write` so the built-in `GITHUB_TOKEN` can create a release.
-   - If your organization restricts tokens to read-only at the org level,
-     release creation will fail with a 403. In that case change the
-     repository/organization setting to allow workflows to write repository
-     contents, or rely on the read-only jobs for CI and create releases
-     manually. No personal access token is required by these workflows.
+3. **Allow the release token to write releases**:
+   - Repository → **Settings → Actions → General → Workflow permissions**.
+   - The workflows declare their own permissions, so the default can stay
+     read-only. If an organization forces read-only tokens, `publish` fails
+     with 403; allow write access for this repository or create releases
+     manually instead.
 
-## 3. Release signing setup (required for production releases)
+## 4. Signing setup (required for production releases)
 
-Android uses different keys for different jobs. They are **not
-interchangeable**:
+Android keys have two roles. They are not interchangeable:
 
-- **Direct-install APK key**: the key that signs the APK users install
-  directly (for example from a GitHub Release). You control and back up this
-  key. Users can only install updates signed with the same key.
-- **Play Console upload key**: the key that signs the AAB uploaded to Google
-  Play. If **Play App Signing** is enabled (the default for new apps), Google
-  keeps the app signing key and re-signs artifacts; you keep the upload key and
-  can reset it through Play Console if it is lost.
+- **Direct-install APK key**: signs APKs users install from GitHub Releases.
+  Keep a safe backup. Updates must be signed with the same key.
+- **Play Console upload key**: signs the AAB uploaded to Google Play. With
+  Play App Signing (default), Google keeps the app signing key.
 
-A single keystore can be used as both your direct-install key and your Play
-upload key, but know which role it plays. Keep backups in a safe place; losing
-a direct-install key prevents updates to already installed apps.
+One keystore can serve both roles, but back it up safely. Losing a
+direct-install key prevents updates to already installed apps.
 
-### 3.1 Create the keystore (you run this; do not commit it)
+### 4.1 Create the keystore (you run this; never commit it)
 
 ```bash
 keytool -genkeypair -v -keystore clockout-release.jks -keyalg RSA -keysize 4096 \
   -validity 10000 -alias clockout
 ```
 
-Store `clockout-release.jks` outside the repository. Never commit it.
+Store `clockout-release.jks` outside the repository.
 
-### 3.2 Add repository secrets in GitHub (never paste values into chat)
+### 4.2 Add four GitHub repository secrets
 
-Create the base64 copy locally:
+Create a single-line base64 copy, then delete it after adding the secret:
 
 ```bash
+# Linux
 base64 -w0 clockout-release.jks > clockout-release.b64
+# macOS (no -w flag)
+base64 < clockout-release.jks | tr -d '\n' > clockout-release.b64
 ```
 
-Then in GitHub: **Settings** → **Secrets and variables** → **Actions** →
-**New repository secret**. Add these four secrets:
+GitHub → repository → **Settings → Secrets and variables → Actions → New
+repository secret**:
 
 | Secret name | Value |
 | --- | --- |
@@ -157,13 +154,16 @@ Then in GitHub: **Settings** → **Secrets and variables** → **Actions** →
 | `RELEASE_KEY_ALIAS` | key alias (for example `clockout`) |
 | `RELEASE_KEY_PASSWORD` | key password |
 
-Delete `clockout-release.b64` after adding the secret. Secrets are not printed
-by the workflow. Pull requests from forks do not receive secrets, and CI does
-not need them.
+```bash
+rm clockout-release.b64
+```
 
-### 3.3 Optional local signed builds
+Secrets are not printed by the workflow. Fork pull requests do not receive
+secrets and CI does not need them.
 
-For local signed release builds, create an untracked `android/key.properties`:
+### 4.3 Optional local signed builds
+
+Create an untracked `android/key.properties`:
 
 ```properties
 storeFile=/absolute/path/to/clockout-release.jks
@@ -172,116 +172,113 @@ keyAlias=clockout
 keyPassword=...
 ```
 
-The path is resolved relative to the `android/` project directory. Environment
-variables with the same names as the secrets (with `RELEASE_KEYSTORE_PATH`
-instead of base64) take precedence over this file. Do not add this file to
-Git.
+The path is resolved relative to `android/`. Environment variables with the
+same names as the CI values (`RELEASE_KEYSTORE_PATH` instead of base64) take
+precedence. See [building.md](building.md) section 6.2. Never commit the
+keystore, `key.properties` or passwords.
 
-## 4. Versioning and creating a release tag
+## 5. Versioning and creating a release
 
-`pubspec.yaml` holds the version, for example:
+`pubspec.yaml` is the single source of truth:
 
 ```yaml
 version: 1.0.0+1
 ```
 
-The release tag must be `v` + the version before `+`. For `1.0.0+1`, the tag is
-`v1.0.0`. The workflow reads `pubspec.yaml` and fails if the tag does not
-match, or if the manual-dispatch version input does not match.
+- Format must be `MAJOR.MINOR.PATCH+BUILD` (semantic version plus build
+  number). `1.0.0` without `+BUILD` fails validation.
+- The GitHub tag must be `v` + the version before `+`. For `1.2.3+4`, use
+  `v1.2.3`.
+- Android `versionName` comes from Flutter (`1.2.3`) and `versionCode` from the
+  build number (`4`). Do not edit versions in `android/app/build.gradle.kts`.
+- A mismatched tag, or a manual version input that does not match
+  `pubspec.yaml`, fails in `verify` before any build. Use semantic versioning:
+  patch for fixes, minor for features, major for breaking changes.
 
-To release a new version (run only when you decide to release):
+### Steps for a new release
 
 ```bash
-# 1. Update version in pubspec.yaml (for example 1.1.0+2)
-# 2. Commit and push to the default branch
+# 1. Update the version in pubspec.yaml (example: 1.1.0+2)
+# 2. Run checks locally
+flutter pub get
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+# 3. Commit and push to main
 git add pubspec.yaml
 git commit -m "Release v1.1.0"
 git push origin main
-
-# 3. Wait for CI to pass, then create and push the tag
+# 4. Wait for CI to pass, then tag the same commit and push the tag
 git tag -a v1.1.0 -m "Clockout Timer v1.1.0"
 git push origin v1.1.0
 ```
 
-Pushing the tag starts the **Release** workflow. Do not push a tag until the
-version in `pubspec.yaml` and the signing secrets are ready.
+The tag push starts the Release workflow. When it succeeds, the repository
+**Releases** page shows `Clockout Timer v1.1.0` with generated notes and the
+APK, AAB and checksum files. The run page also has a `release-artifacts`
+artifact (30 days).
+
+Do not move or reuse a tag that already has a release. To rebuild, delete the
+existing GitHub Release (or bump the version and push a new tag). If only the
+publish step failed before a release existed, re-run the failed jobs from the
+workflow run page.
 
 ### Manual draft / test release
 
-GitHub → **Actions** → **Release** → **Run workflow**:
-- Leave `version` blank to use `pubspec.yaml`, or enter the matching version.
-- Manual runs always create a **draft** release. Without signing secrets, the
-  artifacts are named `ClockoutTimer-<version>-DEBUG-SIGNED.*` and the release
-  body says they are not production-ready. With signing secrets, the draft is
-  signed and labeled `release`.
+GitHub → **Actions → Release → Run workflow**:
 
-## 5. What happens in the Release workflow
+- Leave `version` blank to use `pubspec.yaml`, or enter the exact same version
+  (for example `1.0.0`).
+- A manual run always creates or updates a **draft** release.
+- Without secrets, artifacts are labeled `DEBUG-SIGNED` and the body warns
+  that they are not production-ready.
+- With secrets, the draft is signed and uses the normal file names. Publish
+  the draft manually from **Releases → Drafts** when you are satisfied.
 
-1. `verify` (read-only): validates tag/version, checks formatting, runs static
-   analysis, runs the full test suite.
-2. `build` (read-only): checks the four signing secrets. On a tag push, missing
-   secrets stop the workflow immediately. Otherwise it decodes the keystore to
-   a temporary runner file, builds `flutter build apk --release` and
-   `flutter build appbundle --release`, and uploads:
-   - `ClockoutTimer-<version>-release.apk` (or `-DEBUG-SIGNED.apk`) for direct
-     installation.
-   - `ClockoutTimer-<version>-release.aab` (or `-DEBUG-SIGNED.aab`) for Google
-     Play Console.
-3. `publish` (`contents: write`, the only job with write access): downloads the
-   artifacts and creates the GitHub Release using `GITHUB_TOKEN` and
-   `softprops/action-gh-release`. No personal access token is needed.
+## 6. APK vs AAB and Google Play
 
-## 6. Where to find results
+- **APK** (`universal`, `arm64-v8a`, `armeabi-v7a`, `x86_64`): install
+  directly on a device or share outside the Play Store.
+- **AAB** (`ClockoutTimer-<version>-release.aab`): upload format for Google
+  Play Console; it cannot be installed directly on a device.
 
-- Workflow runs: repository → **Actions** → select **CI** or **Release** →
-  open the run → job logs.
-- Build artifacts: the run page → **Artifacts** section (`debug-apk`,
-  `release-artifacts`; retention 7 days for CI and 30 days for release).
-- GitHub Release and downloaded files: repository → **Releases**. Attach both
-  APK and AAB to the release created from the tag. Draft releases are under
-  **Releases** → **Drafts** until you publish them in the GitHub website.
+The workflow does not submit to Google Play and does not create a Play
+Console listing, upload key or Play App Signing setup. Upload the AAB manually
+in Play Console with your upload key; Play App Signing handles final signing
+for Play-distributed builds.
 
 ## 7. What is automated and what is manual
 
 | Step | Automated? | Where |
 | --- | --- | --- |
-| Format, analyze, tests | Yes | `dart format`, `flutter analyze`, `flutter test` locally and in both workflows |
-| Debug APK build | Yes | `flutter build apk --debug` locally and in CI |
-| Signed release APK/AAB build | Yes, when inputs exist | `flutter build apk --release` / `flutter build appbundle --release` with env or `key.properties` |
-| Keystore decode in CI | Yes | `build` job, from `RELEASE_KEYSTORE_BASE64` |
-| Version/tag match check | Yes | `verify` job |
-| Create GitHub Release | Yes, after checks and builds pass | `publish` job with `GITHUB_TOKEN` |
-| Create GitHub repository | No | GitHub website |
-| Enable Actions / check workflow permissions | No | GitHub repository Settings |
-| Create signing key, add secrets | No | Your machine and GitHub **Settings → Secrets and variables → Actions** |
-| Commit version bump, push tag | No | You, with Git commands |
-| Publish a draft release | No | GitHub website |
-| Upload to Google Play | No | Google Play Console (separate) |
+| Format, analyze, tests | Yes | Locally and in CI/Release `verify` |
+| Version/tag match and duplicate-release check | Yes | Release `verify` |
+| Debug APK build | Yes | CI |
+| Signed universal APK, per-ABI APKs, AAB | Yes, with secrets | Release `build` |
+| Signature, version and ABI checks | Yes | Release `build` |
+| SHA-256 checksums | Yes | Release `build` |
+| Generated release notes and release creation | Yes, after checks pass | Release `publish` |
+| Create GitHub repository / enable Actions | No | GitHub website |
+| Create keystore, add four secrets | No | Your machine and GitHub Settings |
+| Update version, commit, push tag | No | You, with Git commands |
+| Publish a manual draft | No | GitHub website |
+| Upload AAB to Google Play | No | Google Play Console |
+| Install and test the notification on a device | No | Android device/emulator |
 
-## 8. Artifacts and Google Play
+## 8. Troubleshooting
 
-- **APK** (`app-release.apk` / `ClockoutTimer-<version>-release.apk`): a direct
-  installation package. Use it for sideloading or direct distribution.
-- **AAB** (`app-release.aab` / `ClockoutTimer-<version>-release.aab`): the
-  Android App Bundle format accepted by Google Play Console. It is **not**
-  directly installable on a device.
-- This workflow does **not** submit to Google Play or any app store, and it
-  does not create a Play Console listing, upload key, or Play App Signing
-  setup. Play submission is a separate manual step using the AAB from the
-  release. Upload the AAB with your Play upload key; Google Play App Signing
-  then handles the final signing for Play-distributed builds.
-
-## 9. Troubleshooting
-
-- **Release workflow fails with "Tag ... does not match pubspec.yaml"**: update
-  `version:` in `pubspec.yaml` to match the tag, commit, push, and re-tag.
-- **Tag release fails on signing**: add all four secrets from section 3.2.
-  Without them, tag releases intentionally stop instead of publishing a
-  debug-signed build.
-- **403 creating a release**: check repository/organization workflow
-  permissions (section 2, step 4).
+- **"pubspec.yaml version must be MAJOR.MINOR.PATCH+BUILD"**: add or fix
+  `version:` in `pubspec.yaml`.
+- **"Tag ... does not match pubspec.yaml version"**: update `pubspec.yaml` to
+  the tag version (or push the matching tag), commit and push again.
+- **"A GitHub Release already exists for ..."**: delete that release, or bump
+  the version and push a new tag. Manual runs only update drafts.
+- **Tag release fails on signing**: add all four secrets from section 4.2;
+  check the base64 has no line breaks and the alias/passwords are correct.
+- **403 creating a release**: check repository/organization workflow token
+  permissions (section 3, step 3).
 - **Formatting check fails**: run `dart format lib test` locally and commit.
-- **Format check passes locally but fails in CI**: both use Dart 3.14.4 from
-  Flutter 3.50.4; verify your local `flutter --version`.
-- **Android build fails**: CI uses Java 17 (Temurin) and Flutter 3.50.4. Locally
-  use a JDK 17+ installation (for example Android Studio's bundled JDK).
+- **Generated notes step fails**: check that the tag exists on GitHub and that
+  the repository Actions token can read releases. Re-run the `publish` job.
+- **Android build fails**: CI uses Java 17 (Temurin) and Flutter 3.50.4. Use
+  the same locally; see [building.md](building.md).

@@ -3,35 +3,53 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingLeft="16dp"
+    android:paddingTop="8dp"
     android:paddingRight="16dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="10dp">
 
     <TextView
         android:id="@+id/notification_timer_value"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:autoSizeMaxTextSize="36sp"
+        android:autoSizeMinTextSize="18sp"
+        android:autoSizeStepGranularity="2sp"
+        android:autoSizeTextType="uniform"
+        android:ellipsize="end"
         android:fontFamily="sans-serif-light"
         android:fontFeatureSettings="tnum"
+        android:gravity="start|center_vertical"
         android:includeFontPadding="false"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="38sp" />
+        android:maxLines="1"
+        android:textColor="@color/notification_text_primary"
+        android:textSize="36sp" />
 
     <TextView
         android:id="@+id/notification_timer_status"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="?android:attr/textColorSecondary"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/notification_text_secondary"
         android:textSize="13sp" />
+
+    <View
+        android:id="@+id/notification_concurrent_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="8dp"
+        android:background="@color/notification_divider" />
 
     <TextView
         android:id="@+id/notification_concurrent_title"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:includeFontPadding="false"
         android:text="Concurrent timers"
-        android:textColor="?android:attr/textColorSecondary"
+        android:textColor="@color/notification_text_secondary"
         android:textSize="12sp"
         android:textStyle="bold" />
 
@@ -39,7 +57,7 @@
         android:id="@+id/notification_concurrent_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="4dp"
         android:orientation="vertical" />
 
 </LinearLayout>

@@ -126,13 +126,16 @@ Dart UI  ──MethodChannel──>  MainActivity / TimerBridge (Kotlin)
 - `TimerForegroundService` (`foregroundServiceType="specialUse"`) hosts the ongoing notification
   while running; it performs **no loop, no polling, no wake lock**.
 - While running: `setOngoing(true)`, `setOnlyAlertOnce(true)`, `IMPORTANCE_LOW` channel,
-  custom layout (`notification_timer.xml`) with a large timer value, mode
-  (`Countdown`/`Count-up`), state and multiplier, a **Concurrent timers** section with up to
-  5 rows and an On/Off button per row (writing the Dart-owned
-  `FlutterSharedPreferences` key `flutter.clockout_timer.concurrent.v1`), and one
-  Pause/Resume action. Tap opens the app. Mode changes happen in the app UI via `setMode`;
-  notification actions update the same `TimerStore` snapshot. The old `+5 min` and
-  `−5 min` notification actions are removed.
+  custom `DecoratedCustomViewStyle` layouts: collapsed (`notification_timer_collapsed.xml`)
+  with the single-line auto-sizing timer value and status, and expanded
+  (`notification_timer.xml`) with the value, mode (`Countdown`/`Count-up`), state,
+  multiplier, a **Concurrent timers** section with up to 5 rows and a two-state switch-style
+  On/Off control per row (writing the Dart-owned `FlutterSharedPreferences` key
+  `flutter.clockout_timer.concurrent.v1`), and one Pause/Resume action. Notification colors
+  use explicit day/night resources (`values/colors.xml`, `values-night/colors.xml`). Tap
+  opens the app. Mode changes happen in the app UI via `setMode`; notification actions
+  update the same `TimerStore` snapshot. The old `+5 min` and `−5 min` notification actions
+  are removed. See `docs/notifications.md`.
 - While paused: a cancellable paused notification with the same custom layout, the
   Resume action and concurrent On/Off buttons when permission allows.
 - `ConcurrentStore` mirrors `ConcurrentTimersEngine` on Android: `syncWithMain` follows the
@@ -148,6 +151,24 @@ Dart UI  ──MethodChannel──>  MainActivity / TimerBridge (Kotlin)
   `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` (API 34+), `RECEIVE_BOOT_COMPLETED`.
   No exact-alarm permission, no wake lock, no network permission.
 - Android 14+ `specialUse` requires a Play Console declaration when publishing.
+
+## Appearance and theme (UI only)
+
+- Appearance preferences are local UI settings and never touch the timer state:
+  `clockout_timer_theme_mode` (int, `0` System / `1` Light / `2` Dark),
+  `clockout_timer_theme_palette` (stable palette id string, default `teal`) and
+  `clockout_timer_design_style` (stable style id string, default `rounded`).
+- `lib/theme/app_theme.dart` builds the light and dark `ThemeData` from the palette's Material 3
+  `ColorScheme` and a visual style (corner radii). Component themes cover app bar, cards, dialogs,
+  bottom sheets, inputs, chips, buttons, switches, radios, dividers, snackbars and progress
+  indicators. Widgets use `Theme.of(context)` colors instead of hardcoded colors.
+- Settings → Appearance prefers a live preview built with the same `buildAppTheme`, applies
+  changes immediately through `ClockoutTimerApp` state, and persists them with
+  `LocalAppearanceRepository`. Existing theme-mode values remain valid; missing or unknown new
+  values fall back to Teal / Rounded.
+- The main timer ring and text share one responsive square. FittedBox scales the text inside an
+  inset area so its painted bounding box stays inside the ring's inner circle for positive,
+  negative and long values and narrow screens.
 
 ## Non-Android (portability)
 

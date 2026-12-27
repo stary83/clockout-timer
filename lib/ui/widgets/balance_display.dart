@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/timer_math.dart';
@@ -108,68 +110,105 @@ class BalanceDisplay extends StatelessWidget {
         const SizedBox(height: 16),
         Semantics(
           label: semanticBalanceLabel(balanceMs),
-          child: SizedBox(
-            width: 280,
-            height: 280,
-            child: Stack(
-              alignment: Alignment.center,
-              children: <Widget>[
-                Positioned.fill(
-                  child: ExcludeSemantics(
-                    child: CircularProgressIndicator(
-                      value: progress,
-                      strokeWidth: 10,
-                      backgroundColor: colorScheme.surfaceContainerHigh,
-                      color: ringColor,
-                      strokeCap: StrokeCap.round,
-                    ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // The ring and timer text share one square. The square shrinks
+              // on narrow screens, and the text gets an inner box that keeps
+              // every corner well inside the ring's inner edge. FittedBox then
+              // scales long or negative values without clipping.
+              const double maxDiameter = 280;
+              const double ringStroke = 10;
+              const double ringGap = 18;
+              final double availableWidth = constraints.maxWidth.isFinite
+                  ? constraints.maxWidth
+                  : maxDiameter;
+              final double diameter = math.min(maxDiameter, availableWidth);
+              final double textInset = ringStroke + ringGap;
+
+              return Center(
+                child: SizedBox(
+                  key: const ValueKey<String>('balance-ring'),
+                  width: diameter,
+                  height: diameter,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: CircularProgressIndicator(
+                            key: const ValueKey<String>(
+                              'balance-ring-progress',
+                            ),
+                            value: progress,
+                            strokeWidth: ringStroke,
+                            backgroundColor: colorScheme.surfaceContainerHigh,
+                            color: ringColor,
+                            strokeCap: StrokeCap.round,
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Padding(
+                          padding: EdgeInsets.all(textInset),
+                          child: Center(
+                            child: FittedBox(
+                              key: const ValueKey<String>(
+                                'balance-text-fit-box',
+                              ),
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                formatted,
+                                key: const ValueKey<String>('balance-text'),
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: theme.textTheme.displayMedium?.copyWith(
+                                  fontSize: 76,
+                                  fontWeight: FontWeight.w300,
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: isNegative
+                                      ? colorScheme.error
+                                      : colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    formatted,
-                    key: const ValueKey<String>('balance-text'),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    style: theme.textTheme.displayMedium?.copyWith(
-                      fontSize: 76,
-                      fontWeight: FontWeight.w300,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                      color: isNegative
-                          ? colorScheme.error
-                          : colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
         const SizedBox(height: 12),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           child: isNegative && mode == TimerMode.countdown
-              ? Row(
+              ? FittedBox(
                   key: const ValueKey<String>('negative-label'),
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 18,
-                      color: colorScheme.error,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Past clock-out time',
-                      style: theme.textTheme.labelLarge?.copyWith(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
                         color: colorScheme.error,
-                        fontWeight: FontWeight.w600,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'Past clock-out time',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colorScheme.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 )
               : const SizedBox(height: 24),
         ),

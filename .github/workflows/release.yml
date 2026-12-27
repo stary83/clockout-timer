@@ -52,38 +52,51 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Resolve and validate version
+      - name: Resolve version and check for duplicate release
         id: version
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          PUBSPEC_VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
-          if [ -z "$PUBSPEC_VERSION" ]; then
-            echo "::error::Could not read version from pubspec.yaml"
+          RAW_VERSION="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '\r[:space:]')"
+          if ! [[ "$RAW_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$ ]]; then
+            echo "::error::pubspec.yaml version must be MAJOR.MINOR.PATCH+BUILD (for example 1.0.0+1), found: $RAW_VERSION"
             exit 1
           fi
+          PUBSPEC_VERSION="${BASH_REMATCH[1]}"
           if [ "$EVENT_NAME" = "push" ]; then
             TAG="$REF_NAME"
             if [ "$TAG" != "v$PUBSPEC_VERSION" ]; then
-              echo "::error::Tag $TAG does not match pubspec.yaml version v$PUBSPEC_VERSION"
+              echo "::error::Tag $TAG does not match pubspec.yaml version v$PUBSPEC_VERSION. Update pubspec.yaml or push the matching tag."
               exit 1
             fi
             IS_TAG="true"
           else
-            # Manual runs always create a draft release. Only one that matches
-            # pubspec.yaml is allowed.
             VERSION="${INPUT_VERSION:-$PUBSPEC_VERSION}"
             if [ "$VERSION" != "$PUBSPEC_VERSION" ]; then
               echo "::error::Input version $VERSION does not match pubspec.yaml version $PUBSPEC_VERSION"
               exit 1
             fi
+            TAG="v$PUBSPEC_VERSION"
             IS_TAG="false"
           fi
+          EXISTING_DRAFT=""
+          if EXISTING_DRAFT="$(gh release view "$TAG" --repo "$GH_REPO" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            if [ "$IS_TAG" = "true" ]; then
+              echo "::error::A GitHub Release already exists for $TAG. Delete the existing release or bump pubspec.yaml and push a new tag."
+              exit 1
+            fi
+            if [ "$EXISTING_DRAFT" != "true" ]; then
+              echo "::error::A published GitHub Release already exists for $TAG. Manual runs only create or update drafts."
+              exit 1
+            fi
+          fi
           echo "version=$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "is_tag=$IS_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Check formatting
@@ -151,34 +164,118 @@ jobs:
           echo "::error::Tag releases require all four signing secrets: RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Aborting so no debug-signed build is published as a production release."
           exit 1
 
-      - name: Decode release keystore
+      - name: Decode and validate release keystore
         if: steps.signing.outputs.signed == 'true'
         run: |
           set -euo pipefail
           umask 077
           KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore is empty. Check RELEASE_KEYSTORE_BASE64."
+            exit 1
+          fi
+          keytool -list -keystore "$KEYSTORE_PATH" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" \
+            -alias "$RELEASE_KEY_ALIAS" > /dev/null
           echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Build release APK and AAB
+      - name: Build universal APK, per-ABI APKs and AAB
         run: |
           set -euo pipefail
           flutter build apk --release
+          flutter build apk --release --split-per-abi
           flutter build appbundle --release
 
       - name: Prepare artifacts
         run: |
           set -euo pipefail
           VERSION="${{ needs.verify.outputs.version }}"
-          LABEL="release"
+          SUFFIX=""
           if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
-            LABEL="DEBUG-SIGNED"
+            SUFFIX="-DEBUG-SIGNED"
           fi
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "dist/ClockoutTimer-${VERSION}-${LABEL}.apk"
+            "dist/ClockoutTimer-${VERSION}-universal${SUFFIX}.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            if [ ! -f "$src" ]; then
+              echo "::error::Expected split APK was not built: $src"
+              exit 1
+            fi
+            cp "$src" "dist/ClockoutTimer-${VERSION}-${abi}${SUFFIX}.apk"
+          done
           cp build/app/outputs/bundle/release/app-release.aab \
-            "dist/ClockoutTimer-${VERSION}-${LABEL}.aab"
+            "dist/ClockoutTimer-${VERSION}-release${SUFFIX}.aab"
+          ls -l dist
+
+      - name: Verify APK signatures and version
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK" ]; then
+            echo "::error::Android SDK path is not set in ANDROID_HOME or ANDROID_SDK_ROOT."
+            exit 1
+          fi
+          BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -n 1)"
+          echo "Using build tools: $BT"
+          EXPECTED_FP=""
+          for apk in dist/*.apk; do
+            "$BT/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-certs.txt"
+            FP="$(grep -m1 'SHA-256 digest' "$RUNNER_TEMP/apk-certs.txt" | awk '{print $NF}')"
+            if [ -z "$FP" ]; then
+              echo "::error::Could not read signer certificate for $apk"
+              exit 1
+            fi
+            if [ "$SIGNED" = "true" ] && grep -q "CN=Android Debug" "$RUNNER_TEMP/apk-certs.txt"; then
+              echo "::error::$apk is signed with the Android debug key, not the release key."
+              exit 1
+            fi
+            if [ -z "$EXPECTED_FP" ]; then
+              EXPECTED_FP="$FP"
+            elif [ "$FP" != "$EXPECTED_FP" ]; then
+              echo "::error::$apk is signed with a different key than the other APKs."
+              exit 1
+            fi
+          done
+          UNIVERSAL="dist/ClockoutTimer-${VERSION}-universal"
+          if [ "$SIGNED" != "true" ]; then
+            UNIVERSAL="${UNIVERSAL}-DEBUG-SIGNED"
+          fi
+          UNIVERSAL="${UNIVERSAL}.apk"
+          BADGING="$("$BT/aapt2" dump badging "$UNIVERSAL")"
+          grep -q "versionName='${VERSION}'" <<< "$BADGING" || { echo "::error::Universal APK versionName does not match ${VERSION}"; exit 1; }
+          grep -q "arm64-v8a" <<< "$BADGING" || { echo "::error::Universal APK is missing arm64-v8a"; exit 1; }
+          grep -q "armeabi-v7a" <<< "$BADGING" || { echo "::error::Universal APK is missing armeabi-v7a"; exit 1; }
+          AAB="dist/ClockoutTimer-${VERSION}-release"
+          if [ "$SIGNED" != "true" ]; then
+            AAB="${AAB}-DEBUG-SIGNED"
+          fi
+          AAB="${AAB}.aab"
+          keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/aab-certs.txt"
+          if [ "$SIGNED" = "true" ] && grep -q "CN=Android Debug" "$RUNNER_TEMP/aab-certs.txt"; then
+            echo "::error::$AAB is signed with the Android debug key, not the release key."
+            exit 1
+          fi
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.verify.outputs.version }}"
+          SUFFIX=""
+          if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+            SUFFIX="-DEBUG-SIGNED"
+          fi
+          (
+            cd dist
+            sha256sum ClockoutTimer-*.apk ClockoutTimer-*.aab \
+              > "ClockoutTimer-${VERSION}-SHA256SUMS${SUFFIX}.txt"
+          )
+          cat "dist/ClockoutTimer-${VERSION}-SHA256SUMS${SUFFIX}.txt"
 
       - name: Upload release artifacts
         # actions/upload-artifact v7.0.2
@@ -188,6 +285,14 @@ jobs:
           path: dist/*
           retention-days: 30
           if-no-files-found: error
+
+      - name: Remove temporary keystore and certificate dumps
+        if: always()
+        run: |
+          if [ -n "${RUNNER_TEMP:-}" ]; then
+            shred -u "$RUNNER_TEMP/release-keystore.jks" 2>/dev/null || rm -f "$RUNNER_TEMP/release-keystore.jks"
+            rm -f "$RUNNER_TEMP/apk-certs.txt" "$RUNNER_TEMP/aab-certs.txt"
+          fi
 
   publish:
     name: Create GitHub Release
@@ -206,6 +311,53 @@ jobs:
           name: release-artifacts
           path: dist
 
+      - name: Build release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          SIGNED: ${{ needs.build.outputs.signed }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GH_REPO}/releases/generate-notes" \
+            -f tag_name="$TAG" -f target_commitish="$TARGET_SHA" \
+            > "$RUNNER_TEMP/generated-notes.json"
+          NOTES="$(jq -r '.body // ""' "$RUNNER_TEMP/generated-notes.json")"
+          SUFFIX=""
+          if [ "$SIGNED" != "true" ]; then
+            SUFFIX="-DEBUG-SIGNED"
+          fi
+          BASE="https://github.com/${GH_REPO}/releases/download/${TAG}"
+          {
+            if [ "$SIGNED" != "true" ]; then
+              echo "> **DRAFT TEST BUILD.** These artifacts are signed with the Android debug key and are not production-ready. Do not distribute them."
+              echo
+            fi
+            echo "## Downloads"
+            echo
+            echo "| File | Use |"
+            echo "| --- | --- |"
+            echo "| [ClockoutTimer-${VERSION}-universal${SUFFIX}.apk](${BASE}/ClockoutTimer-${VERSION}-universal${SUFFIX}.apk) | Universal APK for all supported CPU types. Choose this if you are not sure. |"
+            echo "| [ClockoutTimer-${VERSION}-arm64-v8a${SUFFIX}.apk](${BASE}/ClockoutTimer-${VERSION}-arm64-v8a${SUFFIX}.apk) | Smaller APK for most modern phones (64-bit ARM). |"
+            echo "| [ClockoutTimer-${VERSION}-armeabi-v7a${SUFFIX}.apk](${BASE}/ClockoutTimer-${VERSION}-armeabi-v7a${SUFFIX}.apk) | Smaller APK for older 32-bit ARM phones. |"
+            echo "| [ClockoutTimer-${VERSION}-x86_64${SUFFIX}.apk](${BASE}/ClockoutTimer-${VERSION}-x86_64${SUFFIX}.apk) | APK for emulators, Chromebooks and Intel devices. |"
+            echo "| [ClockoutTimer-${VERSION}-release${SUFFIX}.aab](${BASE}/ClockoutTimer-${VERSION}-release${SUFFIX}.aab) | Android App Bundle for Google Play Console. Not directly installable. |"
+            echo "| [ClockoutTimer-${VERSION}-SHA256SUMS${SUFFIX}.txt](${BASE}/ClockoutTimer-${VERSION}-SHA256SUMS${SUFFIX}.txt) | SHA-256 checksums for all files above. Verify with sha256sum -c in the download folder. |"
+            echo
+            echo "All APKs are signed with the same key. Install only one APK variant per device."
+            echo
+            if [ -n "$NOTES" ]; then
+              echo "$NOTES"
+            else
+              echo "## Changes"
+              echo
+              echo "See the commit history for changes in this release."
+            fi
+          } > release-body.md
+          cat release-body.md
+
       - name: Create GitHub Release
         # softprops/action-gh-release v3.1.1
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
@@ -216,10 +368,6 @@ jobs:
           # in the build job) and create a published release.
           draft: ${{ needs.verify.outputs.is_tag != 'true' }}
           prerelease: false
-          generate_release_notes: true
-          body: |
-            ${{ needs.build.outputs.signed == 'true' && 'Signed Android release artifacts.' || 'DRAFT TEST BUILD - artifacts are signed with the Android debug key and are NOT production-ready. Do not distribute.' }}
-
-            - ClockoutTimer-${{ needs.verify.outputs.version }}-*.apk: install directly on an Android device.
-            - ClockoutTimer-${{ needs.verify.outputs.version }}-*.aab: upload to Google Play Console (not directly installable).
+          body_path: release-body.md
           files: dist/*
+          fail_on_unmatched_files: true

@@ -226,9 +226,15 @@ To make smaller APKs for each CPU type:
 flutter build apk --release --split-per-abi
 ```
 
-Outputs are under `build/app/outputs/flutter-apk/` with names such as
-`app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, and
-`app-x86_64-release.apk`. Install the APK that matches the device CPU type.
+Outputs are under `build/app/outputs/flutter-apk/`:
+
+- `app-arm64-v8a-release.apk` — most modern phones (64-bit ARM)
+- `app-armeabi-v7a-release.apk` — older 32-bit ARM phones
+- `app-x86_64-release.apk` — emulators, Chromebooks and Intel devices
+
+Install only the APK that matches the device CPU type. Run a normal
+`flutter build apk --release` (without `--split-per-abi`) to get the universal
+`app-release.apk` that contains all supported CPU types.
 
 ### 6.4 Verify the signature
 
@@ -255,12 +261,16 @@ You have two options.
    version. The version must match `pubspec.yaml`.
 4. Run the workflow and wait for `verify`, `build`, and `publish` to finish.
 5. Open the run page → **Artifacts** → `release-artifacts`. Download and
-   unzip it to get:
-   - `ClockoutTimer-<version>-release.apk` when signing secrets are set.
-   - `ClockoutTimer-<version>-DEBUG-SIGNED.apk` when signing secrets are not
-     set. This build is only a test build.
-6. Manual runs create a **draft** release. Find it under **Releases** →
-   **Drafts** and publish it manually if you want it public.
+   unzip it to get (name suffix `-DEBUG-SIGNED` is added to every file when
+   signing secrets are not set):
+   - `ClockoutTimer-<version>-universal.apk` — install on any supported device
+   - `ClockoutTimer-<version>-arm64-v8a.apk`, `-armeabi-v7a.apk`,
+     `-x86_64.apk` — smaller per-CPU APKs
+   - `ClockoutTimer-<version>-release.aab` — Google Play upload
+   - `ClockoutTimer-<version>-SHA256SUMS.txt` — checksums
+   Without secrets the artifacts are debug-signed test builds only.
+6. Manual runs create or update a **draft** release. Find it under
+   **Releases** → **Drafts** and publish it manually if you want it public.
 
 ### 7.2 Tag release (production path)
 
@@ -282,10 +292,14 @@ git push origin v1.0.0
 
 The tag starts the **Release** workflow. When it succeeds:
 
-- The **Releases** page has a published release with the APK and AAB attached.
+- The **Releases** page has a published release with generated notes, the
+  universal APK, three per-CPU APKs, the AAB and the SHA-256 checksum file.
 - The run page **Artifacts** section also has `release-artifacts`.
-- The APK is ready to install directly, and the AAB is ready for Google Play
+- The APKs are ready to install directly, and the AAB is ready for Google Play
   Console.
+- If the tag does not match the `pubspec.yaml` version, or signing secrets are
+  missing, or a release for that tag already exists, the workflow stops before
+  publishing.
 
 See [releasing.md](releasing.md) for how to create the keystore, add repository
 secrets, and understand what each workflow step does.
@@ -346,9 +360,10 @@ contains Flutter iOS, macOS, Linux, Windows, and web platform folders.
 | --- | --- |
 | `flutter build apk --debug` | `build/app/outputs/flutter-apk/app-debug.apk` |
 | `flutter build apk --release` | `build/app/outputs/flutter-apk/app-release.apk` |
-| `flutter build apk --release --split-per-abi` | `build/app/outputs/flutter-apk/app-<abi>-release.apk` |
+| `flutter build apk --release --split-per-abi` | `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk` |
 | `flutter build appbundle --release` | `build/app/outputs/bundle/release/app-release.aab` |
 | `flutter build ios --release` | Xcode archive / `build/ios/iphoneos/Runner.app` |
+| GitHub Release workflow | `ClockoutTimer-<version>-universal.apk`, per-CPU APKs, `ClockoutTimer-<version>-release.aab`, `ClockoutTimer-<version>-SHA256SUMS.txt` |
 
 Build output is ignored by Git. Do not commit APKs, AABs, keystores,
 `android/key.properties`, or `android/local.properties`.

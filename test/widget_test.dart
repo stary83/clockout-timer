@@ -177,6 +177,8 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
     final soundSwitch = find.byType(Switch).first;
     expect(tester.widget<Switch>(soundSwitch).value, isTrue);
+    await tester.ensureVisible(soundSwitch);
+    await tester.pumpAndSettle();
     await tester.tap(soundSwitch);
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);

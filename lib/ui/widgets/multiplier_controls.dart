@@ -65,10 +65,12 @@ class MultiplierControls extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Changing the rate settles elapsed time at the old rate '
                 'first, so previous time is never recalculated.',
-                style: TextStyle(fontSize: 13),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),

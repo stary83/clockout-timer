@@ -52,6 +52,7 @@ app.*.map.json
 *.jks
 *.keystore
 *.p12
+/keys/
 
 # Generated Android build output
 /android/build/

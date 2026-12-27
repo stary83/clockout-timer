@@ -1,3 +1,7 @@
+### Ai use
+
+This project was fully created with AI.
+
 # Clockout Timer
 
 An offline-first, personal clock-out-time balance timer for Android (with a
@@ -5,8 +9,10 @@ reasonably portable Flutter/Dart core for iOS and other platforms). No account,
 no sync, no analytics, no ads, and no network calls.
 
 See [TIMER_RULES.md](TIMER_RULES.md) for the complete integer timer rules and
-architecture specification, and [docs/building.md](docs/building.md) for
-manual build steps, developer setup, and how to get a release APK.
+architecture specification, [docs/building.md](docs/building.md) for manual
+build steps, [docs/theming.md](docs/theming.md) for the theme system and
+[docs/notifications.md](docs/notifications.md) for the native notification
+details.
 
 ## Behaviour
 
@@ -45,8 +51,11 @@ manual build steps, developer setup, and how to get a release APK.
   independently configurable). It re-arms when the value becomes positive
   again. Count-up mode never fires this alert, including when the value passes
   zero manually or while running.
-- Appearance (System / Light / Dark) is stored locally; the settings sheet
-  updates its highlighted chip immediately.
+- Appearance has three local settings: mode (System / Light / Dark), one of
+  seven color palettes (Teal default, Indigo, Ember, Rose, Violet, Forest,
+  Slate) and design style (Rounded default, Crisp). Each palette has tuned
+  light and dark colors and a live preview in Settings → Appearance. Changes
+  apply immediately and persist; see [docs/theming.md](docs/theming.md).
 
 ## Concurrent timers
 
@@ -110,12 +119,15 @@ requested. The zero-crossing alert uses an **inexact**
 `AlarmManager.setAndAllowWhileIdle` alarm; the foreground service hosts the
 ongoing notification without polling or a per-second wake-up. While the app is
 in the foreground, its normal 1-second UI tick also refreshes the notification
-and detects zero crossings. The ongoing notification uses a custom layout with
-a large timer value, mode (`Countdown`/`Count-up`), state and rate, one
-Pause/Resume action, and a **Concurrent timers** section with an On/Off toggle
-for up to 5 concurrent timers. The old `+5 min` and `−5 min` notification
-buttons are removed; adjust time in the app screen instead. Notification
-actions update the same persisted state as the app UI. The zero-crossing alarm
+and detects zero crossings. The ongoing notification uses separate collapsed
+and expanded custom layouts: a single-line auto-sizing timer value, mode
+(`Countdown`/`Count-up`), state and rate, one Pause/Resume action, and in the
+expanded view a **Concurrent timers** section with up to 5 switch-style
+On/Off controls. The old `+5 min` and `−5 min` notification buttons are
+removed; adjust time in the app screen instead. Notification actions update
+the same persisted state as the app UI. See
+[docs/notifications.md](docs/notifications.md) for layout and color details.
+The zero-crossing alarm
 is scheduled only for a running, armed Countdown timer with a positive value;
 Count-up mode never schedules it.
 
@@ -198,9 +210,12 @@ emulator with Google APIs):
    running: the timer must keep running, keep the value, and continue in the
    new direction; the notification must show the new mode after the next
    refresh/action.
-4. **Background:** press Home; from the notification drawer use Pause/Resume.
-   Toggle a concurrent timer's On/Off button in the notification and confirm
-   the change applies when you reopen the app. Verify the exact value matches.
+4. **Background and expanded notification:** press Home; open the notification
+   drawer and expand the notification. Confirm the timer value, status and
+   concurrent rows are readable and aligned in both light and dark system
+   mode, including with a large system font size. Use Pause/Resume and toggle
+   a concurrent timer's switch-style On/Off control; confirm the change
+   applies when you reopen the app and the exact value matches.
 5. **Process termination:** with the main timer running, swipe the app away
    from Recents (or `adb shell am force-stop com.example.clockout_timer`), then
    use Pause/Resume and a concurrent timer On/Off button. Reopen the app and
@@ -222,8 +237,12 @@ emulator with Google APIs):
    notification On/Off buttons and confirm the switches match after reopening
    the app. Confirm the stored time survives backgrounding, process
    termination, and app restart.
-8. **Theme settings:** open Settings → Appearance, tap Dark/Light/System, and
-   confirm the highlighted chip changes immediately while the sheet stays open.
+8. **Theme settings:** open Settings → Appearance. Switch System/Light/Dark,
+   pick each color palette preview and switch Rounded/Crisp. Confirm the app,
+   open sheet, dialogs, cards, fields and buttons update immediately while the
+   sheet stays open, and that the main timer stays inside its ring in every
+   theme and with long or negative values. Close and reopen the app to confirm
+   the choices persist.
 9. **Permission denial:** revoke `POST_NOTIFICATIONS` in system settings,
    restart the app, confirm the in-app warning, and verify Start/Pause/Reset,
    mode switching, concurrent timers, and custom multipliers still work.
@@ -242,10 +261,10 @@ emulator with Google APIs):
 
 See [docs/building.md](docs/building.md) for prerequisites, manual command
 line builds without Android Studio, debug APK builds, signing release APKs,
-verifying signatures, and getting a release APK from GitHub Actions.
+verifying signatures, and getting a release from GitHub Actions.
 
 GitHub Actions workflows live in `.github/workflows/ci.yml` and
-`.github/workflows/release.yml`. See [docs/releasing.md](docs/releasing.md) for
-repository setup, required signing secrets, tag commands, artifact meanings
-(APK vs AAB), and the separation between direct distribution and Google Play
-submission.
+`.github/workflows/release.yml`. Pushing a matching `vX.Y.Z` tag builds a
+signed universal APK, per-CPU APKs, an AAB, SHA-256 checksums and a GitHub
+Release with generated notes. See [docs/releasing.md](docs/releasing.md) for
+signing secrets, tag commands, release assets and Google Play separation.
