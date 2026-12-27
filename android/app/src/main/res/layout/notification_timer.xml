@@ -35,13 +35,15 @@
         android:textColor="@color/notification_text_secondary"
         android:textSize="13sp" />
 
-    <View
+    <ImageView
         android:id="@+id/notification_concurrent_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="10dp"
         android:layout_marginBottom="8dp"
-        android:background="@color/notification_divider" />
+        android:background="@color/notification_divider"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
 
     <TextView
         android:id="@+id/notification_concurrent_title"
